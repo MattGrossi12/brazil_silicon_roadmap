@@ -1,192 +1,139 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta
-      name="description"
-      content="An interactive atlas of semiconductor, microelectronics, and FPGA organizations in Brazil."
-    />
-    <meta name="theme-color" content="#f4f0e6" />
-    <title>Brazil Silicon Roadmap</title>
-    <link rel="icon" href="assets/favicon.svg" />
-    <link rel="stylesheet" href="assets/style.css" />
-  </head>
-  <body>
-    <div class="site-shell">
-      <header class="site-header">
-        <a class="brand" href="#map" aria-label="Brazil Silicon Roadmap">
-          <strong>Brazil Silicon Roadmap</strong>
-          <span data-copy="subtitle"></span>
-        </a>
-        <nav aria-label="Primary navigation">
-          <a href="#directory" class="directory-link" data-copy="directory"></a>
-          <div class="language-switch" aria-label="Language">
-            <button type="button" data-language="en" class="active">EN</button>
-            <button type="button" data-language="pt">PT</button>
-          </div>
-          <a
-            id="github-link"
-            class="github-link"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <span data-copy="github"></span>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M14 5h5v5M12 12l7-7M19 13v6H5V5h6" />
-            </svg>
-          </a>
-        </nav>
-      </header>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brazil Silicon Roadmap</title>
+  <meta name="description" content="Mapa interativo das empresas e centros de pesquisa de semicondutores, microeletrônica, ASIC/SoC e FPGA no Brasil.">
+  <meta name="theme-color" content="#1d2b53">
+  <meta name="author" content="Matheus Grossi">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#mapa" data-i18n="nav.map">Mapa</a>
 
-      <main>
-        <section id="map" class="map-stage" aria-label="Interactive map">
-          <button id="mobile-filters" class="mobile-filters" type="button">
-            <span data-copy="filters"></span>
-            <b id="mobile-count">48</b>
-          </button>
-
-          <aside id="filter-panel" class="filter-panel">
-            <div class="mobile-panel-head">
-              <strong data-copy="filters"></strong>
-              <button id="close-filters" type="button" data-copy="close"></button>
-            </div>
-            <label class="search-box">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="11" cy="11" r="6.5"></circle>
-                <path d="m16 16 4 4"></path>
-              </svg>
-              <span class="sr-only" data-copy="search"></span>
-              <input id="map-search" type="search" autocomplete="off" />
-            </label>
-            <div id="suggestions" class="suggestions" hidden></div>
-            <div class="filter-heading">
-              <h2 data-copy="type"></h2>
-              <span id="result-count" aria-live="polite"></span>
-            </div>
-            <div id="category-list" class="category-list"></div>
-            <button id="reset-filters" class="reset-filters" type="button" disabled>
-              <span aria-hidden="true">↻</span>
-              <span data-copy="reset"></span>
-            </button>
-            <p id="empty-map" class="empty-map" hidden data-copy="empty"></p>
-          </aside>
-
-          <div class="stat-row" aria-label="Dataset summary">
-            <article class="organizations">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="9" cy="8" r="3"></circle>
-                <path d="M3.5 19c.4-4 2.2-6 5.5-6s5.1 2 5.5 6M16 7.5a2.5 2.5 0 0 1 0 5M16 14c2.8.2 4.3 1.8 4.5 5"></path>
-              </svg>
-              <div><strong id="stat-organizations">48</strong><span data-copy="organizations"></span></div>
-            </article>
-            <article class="locations">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 21s6-6.2 6-12A6 6 0 0 0 6 9c0 5.8 6 12 6 12Z"></path>
-                <circle cx="12" cy="9" r="2"></circle>
-              </svg>
-              <div><strong id="stat-locations">66</strong><span data-copy="locations"></span></div>
-            </article>
-            <article class="clusters">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="7" cy="15" r="3"></circle>
-                <circle cx="16.5" cy="7.5" r="2.5"></circle>
-                <circle cx="17" cy="17" r="2"></circle>
-              </svg>
-              <div><strong id="stat-clusters">13</strong><span data-copy="clusters"></span></div>
-            </article>
-          </div>
-
-          <div class="map-canvas">
-            <svg
-              id="brazil-map"
-              class="brazil-map"
-              viewBox="0 0 780 720"
-              role="img"
-              aria-labelledby="map-title map-description"
-            >
-              <title id="map-title">Brazil semiconductor ecosystem map</title>
-              <desc id="map-description">Interactive cluster map generated from the Brazil Silicon Roadmap workbooks.</desc>
-              <defs>
-                <filter id="heat-blur" x="-100%" y="-100%" width="300%" height="300%">
-                  <feGaussianBlur stdDeviation="14"></feGaussianBlur>
-                </filter>
-                <radialGradient id="cluster-heat">
-                  <stop offset="0%" stop-color="#d7a928" stop-opacity=".82"></stop>
-                  <stop offset="42%" stop-color="#f3d46b" stop-opacity=".5"></stop>
-                  <stop offset="72%" stop-color="#2b8a58" stop-opacity=".25"></stop>
-                  <stop offset="100%" stop-color="#2b8a58" stop-opacity="0"></stop>
-                </radialGradient>
-              </defs>
-              <g id="map-zoom-layer">
-                <g id="state-layer" class="state-layer"></g>
-                <g id="heat-layer" class="heat-layer"></g>
-                <g id="marker-layer" class="marker-layer"></g>
-              </g>
-            </svg>
-          </div>
-
-          <div class="map-legend">
-            <div class="legend-head">
-              <strong data-copy="intensity"></strong>
-              <button id="heat-toggle" type="button" aria-pressed="true">
-                <span data-copy="heatmap"></span><i class="on"></i>
-              </button>
-            </div>
-            <div class="heat-scale" aria-hidden="true"></div>
-            <div class="scale-labels"><span data-copy="low"></span><span data-copy="high"></span></div>
-            <p><i class="legend-marker"></i><span data-copy="center"></span></p>
-          </div>
-
-          <div class="zoom-controls" aria-label="Map controls">
-            <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
-            <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
-            <button id="zoom-reset" type="button" aria-label="Reset map">◎</button>
-          </div>
-
-          <aside id="detail-card" class="detail-card" hidden aria-live="polite"></aside>
-          <p class="map-note" data-copy="approximate"></p>
-        </section>
-
-        <section id="directory" class="directory-section">
-          <div class="directory-head">
-            <div>
-              <p id="directory-fraction" class="eyebrow">48 / 48</p>
-              <h2 data-copy="directoryTitle"></h2>
-              <p data-copy="directoryIntro"></p>
-            </div>
-            <label class="directory-search">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="11" cy="11" r="6.5"></circle>
-                <path d="m16 16 4 4"></path>
-              </svg>
-              <span class="sr-only" data-copy="search"></span>
-              <input id="directory-search" type="search" autocomplete="off" />
-            </label>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th data-copy="name"></th>
-                  <th data-copy="type"></th>
-                  <th data-copy="presence"></th>
-                  <th><span class="sr-only" data-copy="source"></span></th>
-                </tr>
-              </thead>
-              <tbody id="directory-body"></tbody>
-            </table>
-            <p id="empty-directory" class="empty-directory" hidden data-copy="empty"></p>
-          </div>
-        </section>
-      </main>
-
-      <footer>
-        <p>Data: <a id="footer-data" target="_blank" rel="noreferrer">Brazil Silicon Roadmap</a></p>
-        <p> Dashboard by <a href="https://github.com/rodrigowue" target="_blank" rel="noopener noreferrer"> Rodrigo Nogueira Wuerdig </a></p>
-        <p>Geography: <a id="footer-map" target="_blank" rel="noreferrer">click_that_hood</a> (MIT)</p>
-      </footer>
+  <header class="topbar">
+    <a class="brand" href="#/" aria-label="Brazil Silicon Roadmap">
+      <img src="assets/favicon.svg" alt="" width="28" height="28">
+      <span>Brazil Silicon Roadmap</span>
+    </a>
+    <nav class="mainnav" aria-label="Menu">
+      <a href="#sobre" data-scroll="sobre" data-i18n="nav.about">Sobre</a>
+      <a href="#mapa" data-scroll="mapa" data-i18n="nav.map">Mapa</a>
+      <a href="#busca" data-scroll="busca" data-i18n="nav.search">Buscar empresas</a>
+    </nav>
+    <div class="lang-tab" role="group" data-i18n-attr="aria-label:lang.group" aria-label="Idioma">
+      <button type="button" data-lang="pt" data-i18n-attr="aria-label:lang.pt;title:lang.pt" aria-label="Português (Brasil)">
+        <img src="assets/flags/br.svg" alt="" width="26" height="18"><span>PT</span>
+      </button>
+      <button type="button" data-lang="en" data-i18n-attr="aria-label:lang.en;title:lang.en" aria-label="English">
+        <img src="assets/flags/gy.svg" alt="" width="26" height="18"><span>EN</span>
+      </button>
+      <button type="button" data-lang="es" data-i18n-attr="aria-label:lang.es;title:lang.es" aria-label="Español">
+        <img src="assets/flags/ar.svg" alt="" width="26" height="18"><span>ES</span>
+      </button>
+      <button type="button" data-lang="fr" data-i18n-attr="aria-label:lang.fr;title:lang.fr" aria-label="Français">
+        <img src="assets/flags/gf.svg" alt="" width="26" height="18"><span>FR</span>
+      </button>
+      <button type="button" data-lang="nl" data-i18n-attr="aria-label:lang.nl;title:lang.nl" aria-label="Nederlands">
+        <img src="assets/flags/sr.svg" alt="" width="26" height="18"><span>NL</span>
+      </button>
+      <button type="button" data-lang="gn" data-i18n-attr="aria-label:lang.gn;title:lang.gn" aria-label="Avañe'ẽ">
+        <img src="assets/flags/py.svg" alt="" width="26" height="18"><span>GN</span>
+      </button>
+      <button type="button" data-lang="qu" data-i18n-attr="aria-label:lang.qu;title:lang.qu" aria-label="Runasimi">
+        <img src="assets/flags/pe.svg" alt="" width="26" height="18"><span>QU</span>
+      </button>
     </div>
-    <script src="assets/app.js" defer></script>
-  </body>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="kicker" data-i18n="hero.kicker">Semicondutores · Microeletrônica · FPGA</p>
+      <h1 class="script-title">Brazil Silicon Roadmap</h1>
+      <p class="lead" data-i18n="hero.lead"></p>
+      <p id="draft-banner" class="draft-banner" role="note" hidden data-i18n="draft.banner"></p>
+    </section>
+
+    <section id="sobre" class="about" aria-labelledby="about-heading">
+      <h2 id="about-heading" data-i18n="about.title">Sobre o projeto</h2>
+      <p data-i18n="about.p1"></p>
+      <p data-i18n="about.p2"></p>
+    </section>
+
+    <section id="mapa" class="map-section" aria-labelledby="map-heading">
+      <h2 id="map-heading" class="visually-hidden" data-i18n="nav.map">Mapa</h2>
+      <div class="map-card" id="map-card">
+        <p class="map-fs-title script-title" aria-hidden="true">Brazil Silicon Roadmap</p>
+        <div class="map-inner">
+          <div class="map-toolbar">
+            <button id="map-back" type="button" class="btn btn-ghost" hidden>
+              <span aria-hidden="true">←</span> <span data-i18n="map.back">Voltar</span>
+            </button>
+            <nav data-i18n-attr="aria-label:crumb.aria" aria-label="Navegação do mapa">
+              <ol id="breadcrumb" class="breadcrumb"></ol>
+            </nav>
+            <button id="map-fit" type="button" class="btn btn-ghost map-fit" hidden>
+              <span aria-hidden="true">⤢</span> <span data-i18n="map.fit">Centralizar</span>
+            </button>
+          </div>
+          <div class="map-stage">
+            <svg id="map" role="group" preserveAspectRatio="xMidYMid meet"></svg>
+            <div id="map-tooltip" class="map-tooltip" role="tooltip" hidden></div>
+            <div id="map-soon" class="map-soon" role="status" hidden></div>
+            <p id="map-status" class="map-status" data-i18n="map.loading">Carregando mapa…</p>
+            <aside id="panel" class="side-panel" aria-live="polite"></aside>
+            <button id="map-fullscreen" type="button" class="map-fs-btn" aria-pressed="false"
+                    data-i18n-attr="aria-label:map.fullscreen;title:map.fullscreen" aria-label="Tela cheia" hidden>
+              <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+              <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
+            </button>
+          </div>
+          <p id="map-hint" class="map-hint" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="busca" class="search-section" aria-labelledby="search-heading">
+      <h2 id="search-heading" data-i18n="search.title">Buscar empresas</h2>
+      <p class="muted" data-i18n="search.text"></p>
+      <form class="filters" role="search">
+        <label class="field field-grow">
+          <span data-i18n="search.name">Nome da empresa</span>
+          <input name="q" type="search" autocomplete="off" data-i18n-attr="placeholder:search.name.ph">
+        </label>
+        <label class="field">
+          <span data-i18n="search.state">Estado</span>
+          <select name="uf"></select>
+        </label>
+        <label class="field">
+          <span data-i18n="search.area">Tipo de organização</span>
+          <select name="area"></select>
+        </label>
+        <button type="reset" class="btn btn-ghost" data-i18n="search.clear">Limpar filtros</button>
+      </form>
+      <p class="result-count" data-role="count" aria-live="polite"></p>
+      <ul class="results-grid" data-role="results"></ul>
+      <button type="button" class="btn btn-outline more" data-role="more" hidden data-i18n="search.more">Mostrar mais</button>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p><span data-i18n="footer.madeBy">Feito por</span> <strong>Matheus Grossi</strong> · <span id="year"></span></p>
+    <p class="footer-links">
+      <a href="https://www.linkedin.com/in/matheus-grossi/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+      <span aria-hidden="true">·</span>
+      <a href="https://github.com/MattGrossi12" target="_blank" rel="noopener noreferrer">Github profile</a>
+    </p>
+    <p id="data-updated" class="small" hidden></p>
+    <p><a href="https://github.com/MattGrossi12/brazil_silicon_roadmap" target="_blank" rel="noopener noreferrer" data-i18n="footer.repo">Código no GitHub</a></p>
+  </footer>
+
+  <dialog id="company-dialog" class="company-dialog"></dialog>
+</body>
 </html>

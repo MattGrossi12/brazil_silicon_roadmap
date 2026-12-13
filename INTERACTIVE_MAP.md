@@ -25,13 +25,16 @@ Open `http://localhost:8000`.
 
 ## GitHub Pages
 
-In the fork, open `Settings`, then `Pages`, and choose `GitHub Actions` as the
-source. Pushing `main` or `feature/interactive-map` runs the deployment.
+`Settings` → `Pages` → source `GitHub Actions`. Pushing `main` runs the
+deployment.
 
 The spreadsheet converter checks that all 13 geographic headings are
-recognized, then regenerates the JSON used by the map. Broad regions use
-representative coordinates and are identified as approximate in the interface.
+recognized, places each entry in a city (`scripts/locations.csv`, or the
+cluster's reference city) and regenerates the JSON used by the map. Entries of
+the broad "interior" clusters without a known city are identified as
+approximate in the interface.
 
-Brazil state boundaries are adapted from
-[`click_that_hood`](https://github.com/codeforgermany/click_that_hood) under the
-MIT License.
+The front-end is shared with the
+[Embedded Brazil Roadmap](https://github.com/MattGrossi12/embedded_brazil_roadmap).
+Geodata (regions, states, municipalities, population) comes from the
+[IBGE](https://www.ibge.gov.br/) territorial meshes and 2022 Census.

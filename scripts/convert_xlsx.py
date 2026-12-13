@@ -1,41 +1,71 @@
 #!/usr/bin/env python3
-"""Convert the bilingual Brazil Silicon Roadmap workbooks into website JSON."""
+"""Convert the bilingual Brazil Silicon Roadmap workbooks into website JSON.
+
+Reads the English and Portuguese workbooks in ``existing-spreadsheets/`` and
+writes ``docs/data/companies.json`` in the format used by the interactive map
+(the same front-end as the Embedded Brazil Roadmap).
+
+Each (organization, cluster) pair of the ``grouped`` sheet becomes one map
+entry. The spreadsheets only name the cluster ("Campinas and Surrounding
+Area", "São Paulo State Interior"...), so every entry is placed in a city:
+
+1. ``scripts/locations.csv`` names the city of specific (cluster, company)
+   pairs, when it is known;
+2. otherwise the entry goes to the cluster's reference city. Entries of the
+   broad "interior" clusters placed this way are flagged as approximate.
+
+The city is then linked to the IBGE municipality and to the map unit
+(city or group of cities) using ``docs/data/geo/uf/*.json``.
+
+Usage:
+    python scripts/convert_xlsx.py \
+        --english existing-spreadsheets/road_map_table_EN.xlsx \
+        --portuguese existing-spreadsheets/road_map_table_PT-BR.xlsx \
+        --output docs/data/companies.json
+"""
 
 from __future__ import annotations
 
 import argparse
+import csv
+import hashlib
 import json
 import re
+import sys
 import unicodedata
-from collections import defaultdict
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
 from openpyxl import load_workbook
 
+ROOT = Path(__file__).resolve().parent.parent
 
+# id, English label, Portuguese label, UF, reference city, broad region?
 CLUSTERS = [
-    ("manaus", "Manaus", "Manaus", -3.1190, -60.0217, "AM"),
-    ("brasilia", "Brasília", "Brasília", -15.7939, -47.8828, "DF"),
-    ("campina-grande", "Campina Grande", "Campina Grande", -7.2307, -35.8817, "PB"),
-    ("salvador", "Salvador", "Salvador", -12.9777, -38.5016, "BA"),
-    ("minas-interior", "Minas Gerais State Interior", "Interior de Minas Gerais", -22.2537, -45.7030, "MG"),
-    ("belo-horizonte", "Belo Horizonte and Surrounding Area", "Belo Horizonte e proximidades", -19.9167, -43.9345, "MG"),
-    ("campinas", "Campinas and Surrounding Area", "Campinas e proximidades", -22.9056, -47.0608, "SP"),
-    ("florianopolis", "Florianópolis", "Florianópolis", -27.5949, -48.5482, "SC"),
-    ("porto-alegre", "Porto Alegre and Surrounding Area", "Porto Alegre e proximidades", -30.0346, -51.2177, "RS"),
-    ("sao-paulo-interior", "São Paulo State Interior", "Interior de São Paulo", -22.0174, -47.8860, "SP"),
-    ("curitiba", "Curitiba and Surrounding Area", "Curitiba e proximidades", -25.4284, -49.2733, "PR"),
-    ("rio-grande-do-sul-interior", "Rio Grande do Sul State Interior", "Interior do Rio Grande do Sul", -29.6990, -54.7730, "RS"),
-    ("sao-jose-dos-campos", "São José dos Campos and Surrounding Area", "São José dos Campos e proximidades", -23.2237, -45.9009, "SP"),
+    ("manaus", "Manaus", "Manaus", "AM", "Manaus", False),
+    ("brasilia", "Brasília", "Brasília", "DF", "Brasília", False),
+    ("campina-grande", "Campina Grande", "Campina Grande", "PB", "Campina Grande", False),
+    ("salvador", "Salvador", "Salvador", "BA", "Salvador", False),
+    ("minas-interior", "Minas Gerais State Interior", "Interior de Minas Gerais", "MG", "Santa Rita do Sapucaí", True),
+    ("belo-horizonte", "Belo Horizonte and Surrounding Area", "Belo Horizonte e proximidades", "MG", "Belo Horizonte", False),
+    ("campinas", "Campinas and Surrounding Area", "Campinas e proximidades", "SP", "Campinas", False),
+    ("florianopolis", "Florianópolis", "Florianópolis", "SC", "Florianópolis", False),
+    ("porto-alegre", "Porto Alegre and Surrounding Area", "Porto Alegre e proximidades", "RS", "Porto Alegre", False),
+    ("sao-paulo-interior", "São Paulo State Interior", "Interior de São Paulo", "SP", "São Carlos", True),
+    ("curitiba", "Curitiba and Surrounding Area", "Curitiba e proximidades", "PR", "Curitiba", False),
+    ("rio-grande-do-sul-interior", "Rio Grande do Sul State Interior", "Interior do Rio Grande do Sul", "RS", "Santa Maria", True),
+    ("sao-jose-dos-campos", "São José dos Campos and Surrounding Area", "São José dos Campos e proximidades", "SP", "São José dos Campos", False),
 ]
 
-CATEGORY_LABELS = {
-    "brazilian-private": {"en": "Brazilian private company", "pt": "Empresa privada nacional"},
-    "international-private": {"en": "International private company", "pt": "Empresa privada internacional"},
-    "private-research": {"en": "Private research center", "pt": "Centro de pesquisa privado"},
-    "public-research": {"en": "Public research center", "pt": "Centro de pesquisa público"},
-    "state-owned": {"en": "State-owned company", "pt": "Empresa estatal"},
+# Organization category -> (key, Portuguese label). The key is the "area"
+# used by the search filter; its translations live in docs/js/i18n.js.
+CATEGORIES = {
+    "brazilian-private": ("empresa_nacional", "Empresa privada nacional"),
+    "international-private": ("empresa_internacional", "Empresa privada internacional"),
+    "private-research": ("pesquisa_privada", "Centro de pesquisa privado"),
+    "public-research": ("pesquisa_publica", "Centro de pesquisa público"),
+    "state-owned": ("estatal", "Empresa estatal"),
 }
 
 
@@ -48,11 +78,20 @@ def normalized(value: object) -> str:
     ).strip()
 
 
+def slug(value: object) -> str:
+    return normalized(value).replace(" ", "-") or "org"
+
+
+def clean(value: object) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip()
+
+
 CLUSTER_LOOKUP = {
-    normalized(label): cluster_id
-    for cluster_id, english, portuguese, *_ in CLUSTERS
-    for label in (english, portuguese)
+    normalized(label): cluster[0]
+    for cluster in CLUSTERS
+    for label in (cluster[1], cluster[2])
 }
+CLUSTER_BY_ID = {cluster[0]: cluster for cluster in CLUSTERS}
 
 
 def read_info(path: Path) -> dict[str, dict[str, object]]:
@@ -62,11 +101,11 @@ def read_info(path: Path) -> dict[str, dict[str, object]]:
         "info"
     ].iter_rows(min_row=2, max_col=5, values_only=True):
         if company:
-            rows[str(company).strip()] = {
+            rows[clean(company)] = {
                 "number": int(number),
-                "activity": str(activity or "").strip(),
-                "organizationType": str(organization_type or "").strip(),
-                "source": str(source or "").strip(),
+                "activity": clean(activity),
+                "organizationType": clean(organization_type),
+                "source": clean(source),
             }
     workbook.close()
     return rows
@@ -87,9 +126,44 @@ def read_locations(path: Path) -> list[tuple[str, str]]:
             if current_cluster is None:
                 raise ValueError(f"Unknown location heading: {first}")
         elif second and current_cluster:
-            entries.append((str(second).strip(), current_cluster))
+            entries.append((clean(second), current_cluster))
     workbook.close()
     return entries
+
+
+def read_city_overrides(path: Path) -> dict[tuple[str, str], tuple[str, str]]:
+    overrides = {}
+    if not path.exists():
+        return overrides
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        for row in csv.DictReader(handle):
+            cluster = clean(row.get("polo"))
+            if cluster not in CLUSTER_BY_ID:
+                raise ValueError(f"{path.name}: unknown cluster '{cluster}'")
+            overrides[(cluster, normalized(row.get("empresa")))] = (
+                clean(row.get("uf")).upper(),
+                clean(row.get("cidade")),
+            )
+    return overrides
+
+
+def load_municipalities(geo_dir: Path) -> dict[tuple[str, str], dict[str, str]]:
+    index = {}
+    files = sorted(geo_dir.glob("*.json"))
+    if not files:
+        raise SystemExit(f"ERROR: no geo files in {geo_dir}")
+    for file in files:
+        doc = json.loads(file.read_text(encoding="utf-8"))
+        for unit in doc["units"]:
+            for code, name in unit["munis"]:
+                index[(doc["uf"], normalized(name))] = {
+                    "muni": code,
+                    "name": name,
+                    "unit": unit["id"],
+                    "unitCore": unit["core"],
+                    "unitKind": unit["type"],
+                }
+    return index
 
 
 def category_for(organization_type: str) -> str:
@@ -109,92 +183,124 @@ def category_for(organization_type: str) -> str:
     return "brazilian-private"
 
 
-def build_payload(english_path: Path, portuguese_path: Path) -> dict[str, object]:
+def split_sources(value: str) -> list[str]:
+    return [part for part in re.split(r"\s*[|;\s]\s*", value) if part.startswith("http")]
+
+
+def build_payload(
+    english_path: Path,
+    portuguese_path: Path,
+    locations_path: Path,
+    geo_dir: Path,
+) -> tuple[dict[str, object], Counter]:
     english = read_info(english_path)
     portuguese = read_info(portuguese_path)
     entries = read_locations(english_path)
-    locations_by_company = defaultdict(list)
-    companies_by_cluster = defaultdict(list)
+    overrides = read_city_overrides(locations_path)
+    municipalities = load_municipalities(geo_dir)
 
-    for company, cluster_id in entries:
-        companies_by_cluster[cluster_id].append(company)
-        if cluster_id not in locations_by_company[company]:
-            locations_by_company[company].append(cluster_id)
+    missing = sorted({company for company, _ in entries if company not in english})
+    if missing:
+        raise ValueError(f"Companies in 'grouped' without an 'info' row: {missing}")
+    missing_pt = sorted(set(english) - set(portuguese))
+    if missing_pt:
+        raise ValueError(f"Companies missing from the Portuguese workbook: {missing_pt}")
 
+    stats = Counter()
     companies = []
-    for company, row in sorted(english.items(), key=lambda item: item[1]["number"]):
-        translated = portuguese.get(company, row)
-        companies.append(
-            {
-                "id": normalized(company).replace(" ", "-"),
-                "number": row["number"],
-                "name": company,
-                "activity": {
-                    "en": row["activity"],
-                    "pt": translated["activity"],
-                },
-                "organizationType": {
-                    "en": row["organizationType"],
-                    "pt": translated["organizationType"],
-                },
-                "category": category_for(str(row["organizationType"])),
-                "sources": [
-                    item.strip()
-                    for item in str(row["source"]).split("|")
-                    if item.strip()
-                ],
-                "locations": locations_by_company[company],
-            }
-        )
+    areas = {}
+    seen = set()
+    for company, cluster_id in entries:
+        cid = f"{slug(company)}--{cluster_id}"
+        if cid in seen:
+            stats["duplicate entries skipped"] += 1
+            continue
+        seen.add(cid)
 
-    clusters = []
-    for cluster_id, english_label, portuguese_label, latitude, longitude, state in CLUSTERS:
-        names = companies_by_cluster[cluster_id]
-        clusters.append(
-            {
-                "id": cluster_id,
-                "label": {"en": english_label, "pt": portuguese_label},
-                "latitude": latitude,
-                "longitude": longitude,
-                "state": state,
-                "companies": names,
-                "count": len(names),
-            }
-        )
+        _, cluster_en, cluster_pt, default_uf, default_city, broad = CLUSTER_BY_ID[cluster_id]
+        override = overrides.get((cluster_id, normalized(company)))
+        uf, city = override or (default_uf, default_city)
+        approx = broad and override is None
+        location = municipalities.get((uf, normalized(city)))
+        if location is None:
+            raise ValueError(f"City not found in the geo data: {city} / {uf} ({company})")
+        stats["approximate location" if approx else "located"] += 1
 
-    return {
-        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        info_en = english[company]
+        info_pt = portuguese[company]
+        category = category_for(str(info_en["organizationType"]))
+        area_key, area_label = CATEGORIES[category]
+        areas.setdefault(area_key, area_label)
+        sources = split_sources(str(info_pt["source"] or info_en["source"]))
+
+        entry = {
+            "id": cid,
+            "number": info_en["number"],
+            "name": company,
+            "uf": uf,
+            "city": location["name"],
+            "muni": location["muni"],
+            "unit": location["unit"],
+            "unitCore": location["unitCore"],
+            "unitKind": location["unitKind"],
+            "approx": approx or None,
+            "cluster": cluster_id,
+            "areas": [area_key],
+            "orgType": info_pt["organizationType"] or None,
+            "orgTypeEn": info_en["organizationType"] or None,
+            "description": info_pt["activity"] or None,
+            "descriptionEn": info_en["activity"] or None,
+            "site": sources[0] if sources else None,
+            "sources": sources[1:] or None,
+        }
+        companies.append({k: v for k, v in entry.items() if v not in (None, "", [])})
+
+    hasher = hashlib.sha256()
+    for path in (english_path, portuguese_path, locations_path):
+        if path.exists():
+            hasher.update(path.read_bytes())
+
+    payload = {
+        "sample": False,
         "source": "https://github.com/MattGrossi12/brazil_silicon_roadmap",
-        "metadata": {
-            "organizations": len(companies),
-            "locationEntries": len(entries),
-            "clusters": len(clusters),
+        "sourceSha256": hasher.hexdigest(),
+        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "total": len(companies),
+        "organizations": len({c["name"] for c in companies}),
+        "areas": areas,
+        "classes": {},
+        "clusters": {
+            cluster_id: {"pt": pt, "en": en}
+            for cluster_id, en, pt, *_ in CLUSTERS
         },
-        "categoryLabels": CATEGORY_LABELS,
         "companies": companies,
-        "clusters": clusters,
     }
+    return payload, stats
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--english", type=Path, required=True)
-    parser.add_argument("--portuguese", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--english", type=Path, default=ROOT / "existing-spreadsheets/road_map_table_EN.xlsx")
+    parser.add_argument("--portuguese", type=Path, default=ROOT / "existing-spreadsheets/road_map_table_PT-BR.xlsx")
+    parser.add_argument("--locations", type=Path, default=ROOT / "scripts/locations.csv")
+    parser.add_argument("--geo", type=Path, default=ROOT / "docs/data/geo/uf")
+    parser.add_argument("--output", type=Path, default=ROOT / "docs/data/companies.json")
     args = parser.parse_args()
-    payload = build_payload(args.english, args.portuguese)
+
+    payload, stats = build_payload(args.english, args.portuguese, args.locations, args.geo)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
-    metadata = payload["metadata"]
     print(
-        f"Wrote {metadata['organizations']} organizations, "
-        f"{metadata['locationEntries']} location entries, and "
-        f"{metadata['clusters']} clusters to {args.output}"
+        f"{args.output}: {payload['organizations']} organizations, "
+        f"{payload['total']} map entries"
     )
+    for key, value in stats.most_common():
+        print(f"  {key}: {value}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
