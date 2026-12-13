@@ -689,8 +689,8 @@ svg:not([data-level='country']) .pcb-country {
   font-family: var(--script);
   font-weight: 700;
   font-size: 50px;
-  fill: #ff7a3d;
-  fill-opacity: 0.88;
+  fill: #d9581f;
+  fill-opacity: 0.95;
   stroke: #1d2b53;
   stroke-width: 1.6px;
   paint-order: stroke;
