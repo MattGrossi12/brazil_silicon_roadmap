@@ -17,8 +17,8 @@ The roadmap tracks organizations working in hardware design, semiconductor resea
 
 From the source spreadsheets and generated dataset in `docs/data/companies.json`:
 
-- 45 organizations identified
-- 61 mapped points across Brazil
+- 44 organizations identified
+- 59 mapped points across Brazil
 - 13 geographic clusters identified
 - 5 organization categories represented
 
