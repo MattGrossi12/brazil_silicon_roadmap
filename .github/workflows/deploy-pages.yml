@@ -27,17 +27,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
 
-      - name: Install converter
-        run: pip install -r requirements.txt
-
-      - name: Convert source workbooks
-        run: |
-          python scripts/convert_xlsx.py \
-            --english existing-spreadsheets/road_map_table_EN.xlsx \
-            --portuguese existing-spreadsheets/road_map_table_PT-BR.xlsx \
-            --output docs/data/companies.json
+      - name: Generate companies.json from database.csv
+        run: python scripts/build_companies.py database.csv
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

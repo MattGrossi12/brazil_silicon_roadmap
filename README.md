@@ -1,21 +1,18 @@
 # Brazil Silicon Roadmap
 
-This repository consolidates the Brazilian semiconductor, microelectronics, ASIC/SoC, and FPGA ecosystem into a bilingual map built from spreadsheet data. The source material in `existing-spreadsheets/` is transformed into a structured dataset used by the static interactive atlas under `docs/`.
+This repository maps the Brazilian semiconductor, microelectronics and integrated-circuit design (ASIC/SoC) ecosystem. The data lives in `database.csv`, which feeds the static interactive map under `docs/`.
 
 [![Brazil Silicon Roadmap](./roadmap.jpeg)](./roadmap.jpeg)
 
+**Website:** https://mattgrossi12.github.io/brazil_silicon_roadmap/
+
 ## Overview
 
-The roadmap tracks organizations working in hardware design, semiconductor research, FPGA development, embedded systems, and related applied electronics across Brazil. The current dataset is based on:
-
-- `existing-spreadsheets/road_map_table_EN.xlsx` — English source workbook
-- `existing-spreadsheets/road_map_table_PT-BR.xlsx` — Portuguese source workbook
-
-**Website:** https://mattgrossi12.github.io/brazil_silicon_roadmap/
+The roadmap tracks companies, research centers and institutions working in integrated-circuit design, semiconductor research, manufacturing, packaging and testing, EDA tools and related microelectronics activities across Brazil.
 
 ## Dataset snapshot
 
-From the source spreadsheets and generated dataset in `docs/data/companies.json`:
+From `database.csv`:
 
 - 44 organizations identified
 - 59 mapped points across Brazil
@@ -26,33 +23,37 @@ The map covers major hubs such as Manaus, Brasília, Campina Grande, Salvador, B
 
 ## Repository structure
 
-- `existing-spreadsheets/` — source workbooks in English and Portuguese
-- `scripts/convert_xlsx.py` — converts the spreadsheets into the JSON used by the website
-- `scripts/locations.csv` — city of specific (cluster, organization) pairs (see below)
+- `database.csv` — **reference database** (single source of the site's data)
+- `scripts/build_companies.py` — converts `database.csv` into the JSON used by the website
 - `docs/data/companies.json` — generated dataset used by the browser app
 - `docs/data/geo/` — Brazil regions, states, cities and city groups (IBGE, 2022 Census)
 - `docs/` — static interactive map and web assets
+- `existing-spreadsheets/` — original workbooks (English and Portuguese) the database was created from; no longer read by the site
 - `INTERACTIVE_MAP.md` — local build and deployment instructions
 
-## Regenerating the map
+## Updating the database
 
-From the repository root:
+1. Edit `database.csv` (UTF-8, one row per organization unit).
+2. Optional: run `python scripts/build_companies.py` to check the report and preview the site locally.
+3. Commit and push. On `main`, GitHub Actions regenerates the data and publishes the site.
 
-```powershell
-py -m pip install -r requirements.txt
-py .\scripts\convert_xlsx.py `
-  --english .\existing-spreadsheets\road_map_table_EN.xlsx `
-  --portuguese .\existing-spreadsheets\road_map_table_PT-BR.xlsx `
-  --output .\docs\data\companies.json
-```
+### Columns
 
-Then serve the site locally:
+| Column | Content |
+| --- | --- |
+| `ID_Unico` | Unique id of the row (`BR-SIL-0001`…) |
+| `Numero_Organizacao` | Number of the organization (the same for all its units) |
+| `Empresa` | Organization name |
+| `Tipo_Organizacao` / `Tipo_Organizacao_EN` | Organization type, as written in PT and EN |
+| `Categoria` | Category used by the search filter: `Empresa privada nacional`, `Empresa privada internacional`, `Centro de pesquisa privado`, `Centro de pesquisa público` or `Empresa estatal` |
+| `Atuacao` / `Atuacao_EN` | Activity description in PT and EN (the site shows PT in Portuguese and EN in the other languages) |
+| `Fontes` | Source URLs, separated by ` \| ` (the first one is shown as the website) |
+| `Polo` / `Polo_EN` | Geographic cluster in PT and EN ("Campinas e proximidades"…) |
+| `UF` / `Cidade_Sede` | State and city where the unit is placed on the map (IBGE municipality name) |
+| `Localizacao_Aproximada` | `Sim` when the exact city is unknown and the cluster's reference city was used |
+| `Observacao_Localizacao` | Notes about the location |
 
-```powershell
-py -m http.server 8000 --directory docs
-```
-
-Open `http://localhost:8000` in a browser.
+The build fails if a city is not found among the IBGE municipalities of its state.
 
 ## Website
 
@@ -60,41 +61,17 @@ The interactive map uses the same front-end as the
 [Embedded Brazil Roadmap](https://github.com/MattGrossi12/embedded_brazil_roadmap):
 hierarchical navigation (country → region → state → city), search by name,
 activity, state and organization type, and seven languages (PT, EN, ES, FR, NL,
-GN, QU). Descriptions come from the Portuguese workbook when the site is in
-Portuguese and from the English workbook otherwise.
+GN, QU). Inside Brazil, the map shows a procedural integrated-circuit
+floorplan tinted by region.
 
-Every push to `main` regenerates `docs/data/companies.json` from the
-spreadsheets and publishes `docs/` on GitHub Pages
-(`.github/workflows/deploy-pages.yml`).
+Serve the site locally:
 
-### Cities
+```powershell
+py .\scripts\build_companies.py
+py -m http.server 8000 --directory docs
+```
 
-The spreadsheets list each organization under a cluster ("Campinas and
-Surrounding Area", "São Paulo State Interior"…). On the map each entry is
-placed in a city:
-
-1. if the (cluster, organization) pair is listed in `scripts/locations.csv`,
-   that city is used;
-2. otherwise the cluster's reference city is used (Campinas, Porto Alegre,
-   São José dos Campos…). In the three broad "interior" clusters (Minas Gerais,
-   São Paulo and Rio Grande do Sul) these entries are marked as an
-   *approximate city* in the company dialog.
-
-To place an organization in its real city, add a line to
-`scripts/locations.csv` (`polo` is the cluster id used in
-`scripts/convert_xlsx.py`).
-
-## Data included in each entry
-
-Each organization in the spreadsheet contains:
-
-- company name
-- type of organization
-- activity description
-- source/reference URL
-- geographic cluster(s) in Brazil
-
-This keeps the map aligned with the source spreadsheets and makes it easy to update the project when new companies or regions are added.
+Open `http://localhost:8000` in a browser.
 
 ## License and source
 

@@ -1,18 +1,13 @@
 # Interactive map
 
-The website is a static, bilingual atlas generated from the English and
-Portuguese workbooks in `existing-spreadsheets/`.
+The website is a static atlas generated from `database.csv`.
 
 ## Local preview on Windows
 
-From the repository root, rebuild the data:
+From the repository root, rebuild the data (Python standard library only):
 
 ```powershell
-py -m pip install -r requirements.txt
-py .\scripts\convert_xlsx.py `
-  --english .\existing-spreadsheets\road_map_table_EN.xlsx `
-  --portuguese .\existing-spreadsheets\road_map_table_PT-BR.xlsx `
-  --output .\docs\data\companies.json
+py .\scripts\build_companies.py
 ```
 
 Start the local server:
@@ -26,13 +21,12 @@ Open `http://localhost:8000`.
 ## GitHub Pages
 
 `Settings` → `Pages` → source `GitHub Actions`. Pushing `main` runs the
-deployment.
+deployment, which regenerates `docs/data/companies.json` from `database.csv`
+before publishing `docs/`.
 
-The spreadsheet converter checks that all 13 geographic headings are
-recognized, places each entry in a city (`scripts/locations.csv`, or the
-cluster's reference city) and regenerates the JSON used by the map. Entries of
-the broad "interior" clusters without a known city are identified as
-approximate in the interface.
+Each row of `database.csv` is linked to its IBGE municipality (`Cidade_Sede` +
+`UF`) and to the map unit (city or group of cities). Rows with
+`Localizacao_Aproximada = Sim` are identified as approximate in the interface.
 
 The front-end is shared with the
 [Embedded Brazil Roadmap](https://github.com/MattGrossi12/embedded_brazil_roadmap).
