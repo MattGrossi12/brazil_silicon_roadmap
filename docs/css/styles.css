@@ -545,7 +545,7 @@ svg:not([data-level='country']) .pcb-country {
 }
 
 #map .die-block {
-  fill: #ebe7e0;
+  fill: #faf9f7;
 }
 
 #map .die-rows,
@@ -558,35 +558,35 @@ svg:not([data-level='country']) .pcb-country {
 }
 
 #map .die-rows {
-  stroke: #8a8580;
+  stroke: #e3e1dd;
 }
 
 #map .die-grid {
-  stroke: #8f8a84;
+  stroke: #e5e3df;
 }
 
 #map .die-grid-bold,
 #map .die-bands {
-  stroke: #66615c;
+  stroke: #cdcac5;
 }
 
 #map .die-slices {
-  stroke: #7d7873;
+  stroke: #dedbd7;
 }
 
 #map .die-cells {
-  fill: #78736e;
+  fill: #d5d2cd;
 }
 
 #map .die-outline {
   fill: none;
-  stroke: #57524d;
+  stroke: #bcb8b2;
 }
 
 /* barramentos de alimentação (metal) por cima, em claro */
 #map .die-bus {
   fill: none;
-  stroke: rgba(255, 251, 240, 0.82);
+  stroke: rgba(255, 255, 255, 0.7);
   stroke-linecap: square;
 }
 

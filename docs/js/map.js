@@ -7,16 +7,17 @@ import { generateFloorplan, seedFrom, WIDTHS } from './floorplan.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
+// Tons pastel, próximos aos do roadmap.jpeg do Brazil Silicon Roadmap.
 export const REGION_COLORS = {
-  N: '#7ccf6b',
-  NE: '#ff8a65',
-  CO: '#ffd54f',
-  SE: '#a387e8',
-  S: '#4fc3f7',
+  N: '#a6e88f',
+  NE: '#ffab7d',
+  CO: '#f9e56f',
+  SE: '#b3a2f2',
+  S: '#6dd0f5',
 };
 
-const UNIT_SHADES = [0, 9, -9, -18]; // variação de luminosidade por cor (ci)
-const STATE_SHADES = [0, 7, -5, 12, -8, 4, 15, -2, 9];
+const UNIT_SHADES = [0, 4, -3, -5]; // variação de luminosidade por cor (ci)
+const STATE_SHADES = [0, 4, -3, 7, -4, 2, 9, -1, 5];
 
 function svgEl(tag, attrs = {}, parent = null) {
   const node = document.createElementNS(NS, tag);
