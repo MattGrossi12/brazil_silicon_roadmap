@@ -686,13 +686,13 @@ svg:not([data-level='country']) .pcb-country {
 }
 
 .signature {
-  font-family: var(--script);
+  font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif;
   font-weight: 700;
-  font-size: 50px;
-  fill: #d9581f;
+  font-size: 37px;
+  fill: #b04512;
   fill-opacity: 0.95;
   stroke: #1d2b53;
-  stroke-width: 1.6px;
+  stroke-width: 1.4px;
   paint-order: stroke;
   opacity: 0;
   transition: opacity 0.4s;
