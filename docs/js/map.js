@@ -3,7 +3,7 @@
 // pipeline tools/build_geo.py; aqui só desenhamos e animamos o viewBox.
 
 import { t, getLang } from './i18n.js';
-import { generatePCB, seedFrom } from './pcb.js';
+import { generateFloorplan, seedFrom, WIDTHS } from './floorplan.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -84,7 +84,7 @@ export class BrazilMap {
     this.statesById = new Map(geo.states.map((s) => [s.uf, s]));
     this.regionsById = new Map(geo.regions.map((r) => [r.id, r]));
 
-    // Ordem das camadas (de baixo para cima). Trilhas de PCB, bordas,
+    // Ordem das camadas (de baixo para cima). Floorplan do CI, bordas,
     // contornos e rótulos não recebem eventos: os cliques atravessam até os
     // estados/unidades interativos.
     const defs = svgEl('defs', {}, this.svg);
@@ -124,11 +124,11 @@ export class BrazilMap {
       svgEl('path', { d: s.path, class: 'border' }, this.gBorders);
     }
 
-    // PCB do país inteiro, recortada pelo contorno do Brasil
+    // Floorplan do país inteiro, recortado pelo contorno do Brasil
     const clipBR = svgEl('clipPath', { id: 'clip-pcb-brasil' }, defs);
     for (const r of geo.regions) svgEl('path', { d: r.path }, clipBR);
     this.clipDetail = svgEl('path', {}, svgEl('clipPath', { id: 'clip-pcb-detail' }, defs));
-    this.drawPCB(this.gPcbCountry, 'clip-pcb-brasil', generatePCB([0, 0, geo.width, geo.height], 6, 20261213));
+    this.drawFloorplan(this.gPcbCountry, 'clip-pcb-brasil', generateFloorplan([0, 0, geo.width, geo.height], 6, 20261213));
     this.detailKey = null;
 
     this.regionPaths = new Map();
@@ -158,22 +158,33 @@ export class BrazilMap {
   }
 
   /**
-   * Desenha uma placa em dois grupos recortados: trilhas e anéis das vias
-   * mesclados em "multiply" (viram um tom escuro da cor de cada região) e os
-   * furos das vias em claro, por cima.
+   * Desenha o floorplan de um CI em dois grupos recortados: blocos e texturas
+   * mesclados em "multiply" (viram tons escuros da cor de cada região) e os
+   * barramentos de metal em claro, por cima. As larguras dos traços são
+   * múltiplos do passo, então o desenho tem o mesmo aspecto em qualquer nível.
    */
-  drawPCB(layer, clipId, { traces, vias }) {
+  drawFloorplan(layer, clipId, fp) {
     const clip = `url(#${clipId})`;
-    const ink = svgEl('g', { class: 'pcb-ink', 'clip-path': clip });
-    svgEl('path', { d: traces, class: 'pcb-traces' }, ink);
-    svgEl('path', { d: vias, class: 'pcb-via-ring' }, ink);
-    const holes = svgEl('g', { class: 'pcb-holes', 'clip-path': clip });
-    svgEl('path', { d: vias, class: 'pcb-via-hole' }, holes);
-    layer.replaceChildren(ink, holes);
+    const sw = (k) => String(Math.round(WIDTHS[k] * fp.step * 1000) / 1000);
+    const ink = svgEl('g', { class: 'die-ink', 'clip-path': clip });
+    svgEl('path', { d: fp.blocks, class: 'die-block' }, ink);
+    svgEl('path', { d: fp.rows, class: 'die-rows', 'stroke-width': sw('rows'), 'stroke-dasharray': fp.dash }, ink);
+    svgEl('path', { d: fp.grid, class: 'die-grid', 'stroke-width': sw('grid') }, ink);
+    svgEl('path', { d: fp.gridBold, class: 'die-grid-bold', 'stroke-width': sw('gridBold') }, ink);
+    svgEl('path', { d: fp.slices, class: 'die-slices', 'stroke-width': sw('slices') }, ink);
+    svgEl('path', { d: fp.bands, class: 'die-bands', 'stroke-width': sw('bands') }, ink);
+    svgEl('path', { d: fp.cells, class: 'die-cells' }, ink);
+    svgEl('path', { d: fp.outlines, class: 'die-outline', 'stroke-width': sw('outline') }, ink);
+    const metal = svgEl('g', { class: 'die-metal', 'clip-path': clip });
+    fp.metal.forEach((d, level) => {
+      const w = Math.round(WIDTHS.metal[level] * fp.step * 1000) / 1000;
+      svgEl('path', { d, class: 'die-bus', 'stroke-width': String(w) }, metal);
+    });
+    layer.replaceChildren(ink, metal);
   }
 
-  /** PCB de detalhe da região/estado em foco (densidade ajustada ao zoom). */
-  updateDetailPCB(view) {
+  /** Floorplan de detalhe da região/estado em foco (densidade ajustada ao zoom). */
+  updateDetailFloorplan(view) {
     const deep = view.level === 'state' || view.level === 'unit';
     const key = deep ? `s:${view.uf}` : view.level === 'region' ? `r:${view.region}` : null;
     if (key === this.detailKey) return false;
@@ -187,7 +198,7 @@ export class BrazilMap {
     const [x, y, w, h] = shape.bbox;
     this.clipDetail.setAttribute('d', shape.path);
     const step = Math.max(w, h) / 160;
-    this.drawPCB(this.gPcbDetail, 'clip-pcb-detail', generatePCB([x, y, w, h], step, seedFrom(key)));
+    this.drawFloorplan(this.gPcbDetail, 'clip-pcb-detail', generateFloorplan([x, y, w, h], step, seedFrom(key)));
     return true;
   }
 
@@ -457,7 +468,7 @@ export class BrazilMap {
       if (sel) svgEl('path', { d: sel.getAttribute('d'), class: 'unit-outline' }, this.gOutline);
     }
 
-    this.updateDetailPCB(view);
+    this.updateDetailFloorplan(view);
     this.hovered = null;
     this.setHover(null);
     this.hideTooltip();

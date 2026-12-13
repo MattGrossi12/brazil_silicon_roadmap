@@ -527,7 +527,8 @@ svg[data-level='unit'] .region {
   min-height: 0;
 }
 
-/* aparência de placa de circuito impresso (trilhas geradas em js/pcb.js) */
+/* floorplan de circuito integrado (gerado em js/floorplan.js). As larguras
+   dos traços vêm do JS, proporcionais ao passo de cada nível de zoom. */
 .layer-pcb {
   pointer-events: none;
   transition: opacity 0.35s;
@@ -539,29 +540,54 @@ svg:not([data-level='country']) .pcb-country {
   transition: none;
 }
 
-.pcb-ink {
+.die-ink {
   mix-blend-mode: multiply;
 }
 
-#map .pcb-traces {
-  fill: none;
-  stroke: #6e6e6e;
-  stroke-width: 1.4;
-  stroke-linecap: round;
+#map .die-block {
+  fill: #ebe7e0;
 }
 
-#map .pcb-via-ring {
+#map .die-rows,
+#map .die-grid,
+#map .die-grid-bold,
+#map .die-slices,
+#map .die-bands {
   fill: none;
-  stroke: #6e6e6e;
-  stroke-width: 5.5;
-  stroke-linecap: round;
+  stroke-linecap: butt;
 }
 
-#map .pcb-via-hole {
+#map .die-rows {
+  stroke: #8a8580;
+}
+
+#map .die-grid {
+  stroke: #8f8a84;
+}
+
+#map .die-grid-bold,
+#map .die-bands {
+  stroke: #66615c;
+}
+
+#map .die-slices {
+  stroke: #7d7873;
+}
+
+#map .die-cells {
+  fill: #78736e;
+}
+
+#map .die-outline {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.92);
-  stroke-width: 2.6;
-  stroke-linecap: round;
+  stroke: #57524d;
+}
+
+/* barramentos de alimentação (metal) por cima, em claro */
+#map .die-bus {
+  fill: none;
+  stroke: rgba(255, 251, 240, 0.82);
+  stroke-linecap: square;
 }
 
 .layer-borders {
