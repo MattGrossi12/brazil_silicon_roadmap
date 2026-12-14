@@ -8,7 +8,7 @@ import { setupSearch } from './search.js';
 import { setupCompanyDialog, openCompany } from './company.js';
 import { parseRoute, routeFor, isRouteHash, parentRoute } from './router.js';
 import { h } from './dom.js';
-import { setLabelSources } from './labels.js';
+import { setLabelSources, clusterLabel } from './labels.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -56,6 +56,7 @@ async function main() {
     unitCount: (uf, id) => companies.byUnit.get(`${uf}/${id}`)?.length ?? 0,
   });
   map.setup(geo);
+  map.setGraph(companies, clusterLabel);
   // Vizinhos são só adorno: se o arquivo faltar, o mapa funciona igual.
   loadNeighbors()
     .then((doc) => map.setNeighbors(doc))
@@ -137,6 +138,10 @@ function describe(kind, id) {
     const s = map.statesById.get(id);
     return `${s.name} (${s.uf}) — ${tn('count.companies', companies.byUF.get(id)?.length ?? 0)}`;
   }
+  if (kind === 'company') {
+    const c = companies.byId.get(id);
+    return c ? `${c.name} — ${c.city} (${c.uf})` : '';
+  }
   if (kind === 'unit' && stateDoc) {
     const u = stateDoc.units.find((x) => x.id === id);
     if (!u) return '';
@@ -165,7 +170,10 @@ function goBack() {
 }
 
 function onActivate(kind, id) {
-  if (kind === 'region') location.hash = routeFor({ level: 'region', region: id });
+  if (kind === 'company') {
+    const c = companies.byId.get(id);
+    if (c) openCompany(c);
+  } else if (kind === 'region') location.hash = routeFor({ level: 'region', region: id });
   else if (kind === 'state') location.hash = routeFor({ level: 'state', uf: id });
   else if (kind === 'unit' && view.uf) location.hash = routeFor({ level: 'unit', uf: view.uf, unit: id });
 }

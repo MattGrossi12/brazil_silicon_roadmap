@@ -39,6 +39,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CSV = ROOT / "database.csv"
 GEO_UF = ROOT / "docs" / "data" / "geo" / "uf"
 OUT = ROOT / "docs" / "data" / "companies.json"
+LOGOS = ROOT / "docs" / "assets" / "logos"  # gerados por scripts/build_logos.py
 
 REQUIRED = [
     "ID_Unico", "Numero_Organizacao", "Empresa", "Tipo_Organizacao", "Tipo_Organizacao_EN",
@@ -88,6 +89,7 @@ def load_municipios() -> dict[tuple[str, str], dict]:
                 index[(doc["uf"], norm(name))] = {
                     "muni": code, "name": name, "unit": unit["id"],
                     "unitCore": unit["core"], "unitKind": unit["type"],
+                    "label": unit["label"],
                 }
     return index
 
@@ -109,7 +111,10 @@ def main(argv: list[str]) -> int:
         return 1
 
     municipios = load_municipios()
+    logos_file = LOGOS / "index.json"
+    logos = json.loads(logos_file.read_text(encoding="utf-8")) if logos_file.exists() else {}
     companies, areas, clusters = [], {}, {}
+    cluster_points: dict[str, list] = {}
     stats, errors, seen = Counter(), [], set()
 
     for line, row in enumerate(reader, start=2):
@@ -138,10 +143,12 @@ def main(argv: list[str]) -> int:
         if get("Polo"):
             cluster = slug(get("Polo")).replace("_", "-")
             clusters.setdefault(cluster, {"pt": get("Polo"), "en": get("Polo_EN") or get("Polo")})
+            cluster_points.setdefault(cluster, []).append(loc["label"])
 
         approx = norm(get("Localizacao_Aproximada")) == "sim"
         sources = urls(get("Fontes"))
         number = get("Numero_Organizacao")
+        logo = logos.get(str(int(number))) if number.isdigit() else None
         c = {
             "id": cid,
             "number": int(number) if number.isdigit() else None,
@@ -161,9 +168,13 @@ def main(argv: list[str]) -> int:
             "descriptionEn": get("Atuacao_EN") or None,
             "site": sources[0] if sources else None,
             "sources": sources[1:] or None,
+            "logo": {"src": f"assets/logos/{logo['file']}", "w": logo["w"], "h": logo["h"],
+                     **({"dark": True} if logo.get("dark") else {})} if logo else None,
         }
         companies.append({k: v for k, v in c.items() if v not in (None, "", [])})
         stats["localização aproximada" if approx else "localizadas"] += 1
+        if not logo:
+            stats["sem logo"] += 1
 
     if errors:
         print("ERRO: corrija o database.csv:", file=sys.stderr)
@@ -173,6 +184,11 @@ def main(argv: list[str]) -> int:
     if not companies:
         print("ERRO: nenhuma linha válida no CSV", file=sys.stderr)
         return 1
+
+    # Âncora de cada polo no mapa (ponto de onde sai a linha do grafo): média
+    # dos rótulos das cidades/agrupamentos das suas unidades.
+    for cid_, pts in cluster_points.items():
+        clusters[cid_]["anchor"] = [round(sum(p[i] for p in pts) / len(pts), 2) for i in (0, 1)]
 
     doc = {
         "sample": False,

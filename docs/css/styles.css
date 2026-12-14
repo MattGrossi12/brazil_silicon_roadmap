@@ -631,6 +631,116 @@ svg:not([data-level='country']) .pcb-country {
 }
 
 /* rótulos (tamanho de fonte calculado em JS para ficar constante na tela) */
+/* grafo dos polos (js/graph.js): só na vista do país */
+.layer-graph {
+  transition: opacity 0.35s, visibility 0s;
+}
+
+svg:not([data-level='country']) .layer-graph {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s, visibility 0s 0.2s;
+}
+
+.graph-connector,
+.graph-connector-casing,
+.graph-spoke {
+  fill: none;
+  pointer-events: none;
+}
+
+.graph-connector {
+  stroke: var(--c);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 8;
+}
+
+.graph-connector-casing {
+  stroke: #1d2b53;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 8;
+  stroke-opacity: 0.55;
+}
+
+.graph-spoke {
+  stroke: var(--c);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.graph-hub {
+  fill: var(--c);
+  stroke: #ffffff;
+  stroke-width: 2.5;
+  pointer-events: none;
+}
+
+.graph-anchor {
+  fill: var(--c);
+  stroke: #1d2b53;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.graph-name {
+  font-family: var(--font);
+  font-size: 19px;
+  font-weight: 700;
+  fill: #ffffff;
+  paint-order: stroke;
+  stroke: #1d2b53;
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.graph-card {
+  cursor: pointer;
+  outline: none;
+}
+
+.graph-card-bg {
+  fill: #ffffff;
+  stroke: var(--c);
+  stroke-width: 1.6;
+  transition: stroke-width 0.15s, filter 0.15s;
+}
+
+.graph-card.dark .graph-card-bg {
+  fill: #1d2b53;
+}
+
+.graph-card:hover .graph-card-bg,
+.graph-card:focus-visible .graph-card-bg {
+  stroke-width: 4;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.55));
+}
+
+.graph-card-name {
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 700;
+  fill: #1d2b53;
+}
+
+.graph-badge {
+  fill: var(--c);
+  stroke: #ffffff;
+  stroke-width: 1.6;
+}
+
+.graph-badge-num {
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 800;
+  fill: #ffffff;
+  paint-order: stroke;
+  stroke: rgba(29, 43, 83, 0.5);
+  stroke-width: 1.5px;
+}
+
 .layer-labels {
   pointer-events: none;
   transition: opacity 0.2s;
@@ -1513,6 +1623,10 @@ svg[data-level='country'] .signature {
 /* Responsivo                                                          */
 /* ------------------------------------------------------------------ */
 @media (max-width: 900px) {
+  .layer-graph {
+    display: none;
+  }
+
   .side-panel {
     position: relative;
     top: auto;

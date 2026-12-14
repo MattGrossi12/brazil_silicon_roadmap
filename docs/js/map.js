@@ -4,8 +4,12 @@
 
 import { t, getLang } from './i18n.js';
 import { generateFloorplan, seedFrom, WIDTHS } from './floorplan.js';
+import { drawGraph } from './graph.js';
 
 const NS = 'http://www.w3.org/2000/svg';
+// O grafo dos polos só aparece em telas largas (no celular o Brasil ficaria
+// pequeno demais); o mesmo limite está no CSS (.layer-graph).
+const GRAPH_MEDIA = window.matchMedia('(min-width: 901px)');
 
 // Tons pastel, próximos aos do roadmap.jpeg do Brazil Silicon Roadmap.
 export const REGION_COLORS = {
@@ -107,6 +111,8 @@ export class BrazilMap {
     this.gOutline = svgEl('g', { class: 'layer-outline', 'aria-hidden': 'true' }, root);
     this.hoverPath = svgEl('path', { class: 'hover-outline', 'aria-hidden': 'true' }, root);
     this.gRegions = svgEl('g', { class: 'layer-regions' }, root);
+    // Grafo dos polos com os logos (só na vista do país; ver setGraph)
+    this.gGraph = svgEl('g', { class: 'layer-graph' }, this.svg);
     this.gLabels = svgEl('g', { class: 'layer-labels', 'aria-hidden': 'true' }, this.svg);
     this.gSignature = svgEl('g', { class: 'layer-signature', 'aria-hidden': 'true' }, this.svg);
 
@@ -271,6 +277,32 @@ export class BrazilMap {
     svgEl('circle', { class: 'globe-shade', cx, cy, r, fill: 'url(#globe-shade)' }, this.gGlobe);
   }
 
+  /**
+   * Desenha o grafo dos polos (js/graph.js). A vista do país passa a
+   * enquadrar o Brasil junto com o grafo inteiro.
+   * @param {object} companies  resultado de loadCompanies
+   * @param {(id:string)=>string} clusterName  nome do polo no idioma atual
+   */
+  setGraph(companies, clusterName) {
+    this.graph = drawGraph(this.gGraph, companies, {
+      size: [this.geo.width, this.geo.height],
+      land: this.geo.regions.map((r) => r.path),
+      clusterName,
+    });
+    const b = this.gGraph.getBBox();
+    this.graphBox = b.width && b.height ? [b.x, b.y, b.width, b.height] : null;
+    this.world = null;
+    if (this.view.level === 'country' && this.levelTarget) {
+      this.levelTarget = this.targetBox(this.view);
+      if (!this.userMoved && !this.animating) {
+        this.levelBox = this.frame(this.levelTarget);
+        this.vb = [...this.levelBox];
+        this.applyViewBox();
+        this.renderLabels();
+      }
+    }
+  }
+
   neighborName(id) {
     const c = this.neighbors?.get(id);
     return c ? (c.name[getLang()] ?? c.name.pt) : '';
@@ -313,8 +345,8 @@ export class BrazilMap {
   }
 
   setHover(el) {
-    // regiões e países vizinhos não ganham contorno de destaque
-    if (!el || el.dataset.kind === 'region' || el.dataset.kind === 'country') {
+    // regiões, países vizinhos e logos do grafo não ganham contorno de destaque
+    if (!el || el.dataset.kind === 'region' || el.dataset.kind === 'country' || el.dataset.kind === 'company') {
       this.hoverPath.removeAttribute('d');
       return;
     }
@@ -427,6 +459,7 @@ export class BrazilMap {
       for (const u of this.unitDoc.units) this.unitPaths.get(u.id)?.setAttribute('aria-label', unitName(u));
     }
     this.refreshNeighborText();
+    this.graph?.refreshText();
     this.signature.textContent = t('signature');
     this.svg.setAttribute('aria-label', t('map.aria'));
     this.renderLabels();
@@ -541,7 +574,14 @@ export class BrazilMap {
       const cy = ub[1] + ub[3] / 2;
       return [cx - w / 2, cy - hgt / 2, w, hgt];
     }
-    return [...this.home];
+    if (!this.graphBox || !GRAPH_MEDIA.matches) return [...this.home];
+    // vista do país: Brasil e grafo dos polos, com uma pequena margem
+    const pad = 12;
+    const [hx, hy, hw, hh] = this.home;
+    const [gx, gy, gw, gh] = this.graphBox;
+    const x0 = Math.min(hx, gx - pad);
+    const y0 = Math.min(hy, gy - pad);
+    return [x0, y0, Math.max(hx + hw, gx + gw + pad) - x0, Math.max(hy + hh, gy + gh + pad) - y0];
   }
 
   applyViewBox() {
@@ -592,6 +632,13 @@ export class BrazilMap {
           x1 = Math.max(x1, b.x + b.width);
           y1 = Math.max(y1, b.y + b.height);
         }
+      }
+      if (this.graphBox) {
+        const [gx, gy, gw, gh] = this.graphBox;
+        x0 = Math.min(x0, gx);
+        y0 = Math.min(y0, gy);
+        x1 = Math.max(x1, gx + gw);
+        y1 = Math.max(y1, gy + gh);
       }
       const pad = 0.03 * Math.max(x1 - x0, y1 - y0);
       this.world = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad];
