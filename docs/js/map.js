@@ -111,7 +111,7 @@ export class BrazilMap {
     this.gOutline = svgEl('g', { class: 'layer-outline', 'aria-hidden': 'true' }, root);
     this.hoverPath = svgEl('path', { class: 'hover-outline', 'aria-hidden': 'true' }, root);
     this.gRegions = svgEl('g', { class: 'layer-regions' }, root);
-    // Grafo dos polos com os logos (só na vista do país; ver setGraph)
+    // Grafo dos polos com os logos (do recorte aberto; ver updateGraph)
     this.gGraph = svgEl('g', { class: 'layer-graph' }, this.svg);
     this.gLabels = svgEl('g', { class: 'layer-labels', 'aria-hidden': 'true' }, this.svg);
     this.gSignature = svgEl('g', { class: 'layer-signature', 'aria-hidden': 'true' }, this.svg);
@@ -149,16 +149,8 @@ export class BrazilMap {
       this.regionPaths.set(r.id, p);
     }
 
-    // Assinatura do autor, na posição equivalente à do Brazil Silicon Roadmap
-    const sx = geo.width * 0.455;
-    const sy = geo.height * 0.35;
-    this.signature = svgEl('text', {
-      x: sx,
-      y: sy,
-      class: 'signature',
-      'text-anchor': 'middle',
-      transform: `rotate(-18 ${sx} ${sy})`,
-    }, this.gSignature);
+    // Assinatura do autor (posição em placeSignature)
+    this.signature = svgEl('text', { class: 'signature', 'text-anchor': 'middle' }, this.gSignature);
 
     this.bindEvents();
     this.refreshText();
@@ -278,22 +270,20 @@ export class BrazilMap {
   }
 
   /**
-   * Desenha o grafo dos polos (js/graph.js). A vista do país passa a
-   * enquadrar o Brasil junto com o grafo inteiro.
+   * Passa as empresas para o grafo dos polos (js/graph.js). Cada nível
+   * mostra o grafo das empresas do seu recorte, e o enquadramento do nível
+   * passa a incluir o grafo inteiro.
    * @param {object} companies  resultado de loadCompanies
    * @param {(id:string)=>string} clusterName  nome do polo no idioma atual
    */
   setGraph(companies, clusterName) {
-    this.graph = drawGraph(this.gGraph, companies, {
-      size: [this.geo.width, this.geo.height],
-      land: this.geo.regions.map((r) => r.path),
-      clusterName,
-    });
-    const b = this.gGraph.getBBox();
-    this.graphBox = b.width && b.height ? [b.x, b.y, b.width, b.height] : null;
-    this.world = null;
-    if (this.view.level === 'country' && this.levelTarget) {
-      this.levelTarget = this.targetBox(this.view);
+    this.companies = companies;
+    this.clusterName = clusterName;
+    this.graphKey = null;
+    this.updateGraph(this.view, this.unitDoc);
+    this.placeSignature();
+    if (this.levelTarget) {
+      this.levelTarget = this.targetBox(this.view, this.unitDoc);
       if (!this.userMoved && !this.animating) {
         this.levelBox = this.frame(this.levelTarget);
         this.vb = [...this.levelBox];
@@ -301,6 +291,141 @@ export class BrazilMap {
         this.renderLabels();
       }
     }
+  }
+
+  /**
+   * Desenha o grafo do recorte de `view`: o país inteiro, a região, o estado
+   * ou a cidade/agrupamento aberto. Devolve true se o grafo mudou.
+   */
+  updateGraph(view, stateDoc) {
+    if (!this.companies) return false;
+    const key = [view.level, view.region, view.uf, view.unit].join('/');
+    if (key === this.graphKey) return false;
+    this.graphKey = key;
+    const all = this.companies.list;
+    let items;
+    let box;
+    let land;
+    if (view.level === 'country') {
+      items = all;
+      box = [0, 0, this.geo.width, this.geo.height];
+      land = this.geo.regions.map((r) => r.path);
+    } else if (view.level === 'region') {
+      const r = this.regionsById.get(view.region);
+      items = all.filter((c) => this.statesById.get(c.uf)?.region === view.region);
+      box = r.bbox;
+      land = [r.path];
+    } else {
+      const st = this.statesById.get(view.uf);
+      const u = view.level === 'unit' ? stateDoc?.units.find((x) => x.id === view.unit) : null;
+      items = all.filter((c) => c.uf === view.uf && (!u || c.unit === u.id));
+      box = u ? this.baseBox(view, stateDoc) : st.bbox;
+      land = [u ? u.path : st.path];
+    }
+    this.graph = items.length
+      ? drawGraph(this.gGraph, items, {
+        box,
+        land,
+        clusterLabels: this.companies.clusterLabels,
+        country: view.level === 'country',
+        clusterName: this.clusterName,
+      })
+      : null;
+    if (!this.graph) this.gGraph.replaceChildren();
+    const b = this.graph ? this.gGraph.getBBox() : null;
+    this.graphBox = b?.width && b?.height ? [b.x, b.y, b.width, b.height] : null;
+    this.world = null;
+    return true;
+  }
+
+  /**
+   * Assinatura "Feito por": no país, na posição equivalente à do pôster do
+   * Brazil Silicon Roadmap; num estado (ou numa cidade dele), dentro do
+   * estado, no maior espaço livre longe das cidades com empresas.
+   */
+  placeSignature() {
+    const sig = this.signature;
+    if (!sig) return;
+    const { level, uf } = this.view;
+    const put = (x, y, size) => {
+      sig.setAttribute('x', fmt(x));
+      sig.setAttribute('y', fmt(y));
+      sig.setAttribute('transform', `rotate(${SIGN_ANGLE} ${fmt(x)} ${fmt(y)})`);
+      sig.style.fontSize = size ? `${fmt(size)}px` : '';
+      sig.style.strokeWidth = size ? `${fmt((size * 1.4) / 37)}px` : '';
+    };
+    if ((level !== 'state' && level !== 'unit') || !uf) {
+      sig.removeAttribute('dy');
+      put(this.geo.width * 0.455, this.geo.height * 0.35, 0);
+      return;
+    }
+    // Área de busca: o estado (na cidade, a parte dele que está em foco)
+    const st = this.statesById.get(uf);
+    const path = this.statePaths.get(uf);
+    let area = st.bbox;
+    if (level === 'unit') {
+      const [ax, ay, aw, ah] = this.baseBox(this.view, this.unitDoc);
+      const [sx, sy, sw, sh] = st.bbox;
+      const x0 = Math.max(ax, sx);
+      const y0 = Math.max(ay, sy);
+      const x1 = Math.min(ax + aw, sx + sw);
+      const y1 = Math.min(ay + ah, sy + sh);
+      if (x1 > x0 && y1 > y0) area = [x0, y0, x1 - x0, y1 - y0];
+    }
+    const [ax, ay, aw, ah] = area;
+    const k = Math.max(aw, ah) / 1000; // mesma escala do país na tela
+    sig.setAttribute('dy', '0.35em'); // y no meio da altura do texto
+    sig.style.fontSize = '100px';
+    const len100 = sig.getComputedTextLength() || 1;
+    // longe das cidades com empresas e das linhas pontilhadas e nomes do grafo
+    const avoid = (this.companies?.list ?? []).filter((c) => c.uf === uf && c.pt).map((c) => c.pt);
+    for (const [x1, y1, x2, y2] of this.graph?.lines ?? []) {
+      const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / (8 * k)));
+      for (let i = 0; i <= n; i++) avoid.push([x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n]);
+    }
+    for (const [x1, y1, x2, y2] of this.graph?.boxes ?? []) {
+      for (let i = 0; i <= 6; i++) for (let j = 0; j <= 2; j++) avoid.push([x1 + ((x2 - x1) * i) / 6, y1 + ((y2 - y1) * j) / 2]);
+    }
+    const rad = (SIGN_ANGLE * Math.PI) / 180;
+    const [ux, uy] = [Math.cos(rad), Math.sin(rad)];
+    const [px, py] = [-uy, ux];
+    const mid = [ax + aw / 2, ay + ah / 2];
+    const N = 12;
+    let best = null;
+    for (let size = 37 * k; size >= 12 * k; size *= 0.88) {
+      const half = (len100 * size) / 200;
+      let found = null;
+      for (let i = 0; i < N; i++) {
+        for (let j = 0; j < N; j++) {
+          const cx = ax + (aw * (i + 0.5)) / N;
+          const cy = ay + (ah * (j + 0.5)) / N;
+          if (!isInside(path, cx, cy)) continue;
+          let fits = true;
+          for (const tt of [-1, -0.5, 0.5, 1]) {
+            for (const o of [-0.4, 0.4]) {
+              if (!isInside(path, cx + ux * tt * half + px * o * size, cy + uy * tt * half + py * o * size)) fits = false;
+            }
+            if (!fits) break;
+          }
+          if (!fits) continue;
+          // folga até a cidade com empresas mais próxima da linha do texto
+          let clear = Infinity;
+          for (const [qx, qy] of avoid) {
+            const tq = Math.max(-half, Math.min(half, (qx - cx) * ux + (qy - cy) * uy));
+            clear = Math.min(clear, Math.hypot(qx - (cx + ux * tq), qy - (cy + uy * tq)));
+          }
+          const score = Math.min(clear, 4 * size) - 0.2 * Math.hypot(cx - mid[0], cy - mid[1]);
+          if (!found || score > found.score) found = { cx, cy, size, clear, score };
+        }
+      }
+      if (found && (!best || found.clear > best.clear)) best = found;
+      if (found && found.clear >= size) {
+        best = found;
+        break;
+      }
+    }
+    if (best) put(best.cx, best.cy, best.size);
+    else put(st.label[0], st.label[1], 14 * k);
   }
 
   neighborName(id) {
@@ -461,6 +586,7 @@ export class BrazilMap {
     this.refreshNeighborText();
     this.graph?.refreshText();
     this.signature.textContent = t('signature');
+    this.placeSignature();
     this.svg.setAttribute('aria-label', t('map.aria'));
     this.renderLabels();
   }
@@ -507,10 +633,12 @@ export class BrazilMap {
     this.setHover(null);
     this.hideTooltip();
     this.hideSoon();
+    const changed = this.updateGraph(view, stateDoc);
+    this.placeSignature();
     this.levelTarget = this.targetBox(view, stateDoc);
     this.levelBox = this.frame(this.levelTarget);
     this.setUserMoved(false);
-    return this.zoomTo(this.levelBox);
+    return this.zoomTo(this.levelBox, changed);
   }
 
   setInteractive(p, on) {
@@ -558,7 +686,23 @@ export class BrazilMap {
     this.unitPaths = null;
   }
 
+  /**
+   * Enquadramento do nível: a forma em foco e, em telas largas, o grafo do
+   * recorte com uma pequena margem.
+   */
   targetBox(view, stateDoc) {
+    const base = this.baseBox(view, stateDoc);
+    if (!this.graphBox || !GRAPH_MEDIA.matches) return base;
+    const pad = 12 * (this.graph?.scale ?? 1);
+    const [hx, hy, hw, hh] = base;
+    const [gx, gy, gw, gh] = this.graphBox;
+    const x0 = Math.min(hx, gx - pad);
+    const y0 = Math.min(hy, gy - pad);
+    return [x0, y0, Math.max(hx + hw, gx + gw + pad) - x0, Math.max(hy + hh, gy + gh + pad) - y0];
+  }
+
+  /** Caixa da forma em foco em cada nível (sem o grafo). */
+  baseBox(view, stateDoc) {
     if (view.level === 'region') return padBox(this.regionsById.get(view.region).bbox, 0.06);
     if (view.level === 'state') return padBox(this.statesById.get(view.uf).bbox, 0.08);
     if (view.level === 'unit') {
@@ -574,25 +718,23 @@ export class BrazilMap {
       const cy = ub[1] + ub[3] / 2;
       return [cx - w / 2, cy - hgt / 2, w, hgt];
     }
-    if (!this.graphBox || !GRAPH_MEDIA.matches) return [...this.home];
-    // vista do país: Brasil e grafo dos polos, com uma pequena margem
-    const pad = 12;
-    const [hx, hy, hw, hh] = this.home;
-    const [gx, gy, gw, gh] = this.graphBox;
-    const x0 = Math.min(hx, gx - pad);
-    const y0 = Math.min(hy, gy - pad);
-    return [x0, y0, Math.max(hx + hw, gx + gw + pad) - x0, Math.max(hy + hh, gy + gh + pad) - y0];
+    return [...this.home];
   }
 
   applyViewBox() {
     this.svg.setAttribute('viewBox', this.vb.map((v) => v.toFixed(2)).join(' '));
   }
 
-  zoomTo(target) {
+  /** Anima o viewBox até `target`; com `fade`, o grafo e a assinatura entram no fim. */
+  zoomTo(target, fade = false) {
     cancelAnimationFrame(this.raf);
     clearTimeout(this.labelTimer);
     this.animating = true;
     this.gLabels.classList.add('hidden');
+    if (fade) {
+      this.gGraph.classList.add('hidden');
+      this.gSignature.classList.add('hidden');
+    }
     const from = [...this.vb];
     const duration = this.reduceMotion ? 0 : 650;
     return new Promise((resolve) => {
@@ -608,6 +750,8 @@ export class BrazilMap {
           this.animating = false;
           this.renderLabels();
           this.gLabels.classList.remove('hidden');
+          this.gGraph.classList.remove('hidden');
+          this.gSignature.classList.remove('hidden');
           if (this.detailKey) this.gPcbDetail.classList.remove('hidden');
           resolve();
         }
@@ -908,6 +1052,9 @@ export class BrazilMap {
     return false;
   }
 }
+
+const SIGN_ANGLE = -18; // inclinação da assinatura, em graus
+const fmt = (v) => Math.round(v * 100) / 100;
 
 function isInside(path, x, y) {
   try {

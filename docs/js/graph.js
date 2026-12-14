@@ -2,8 +2,12 @@
 // de cada polo sai uma linha pontilhada até um nó fora do Brasil, e do nó
 // partem raios até os logos das organizações daquele polo.
 //
-// Tudo é desenhado nas coordenadas do mapa (o Brasil ocupa ~1000 x 990),
-// então o grafo acompanha o zoom e o arraste. Só aparece na vista do país.
+// Cada nível do mapa tem o seu grafo: o país inteiro, ou só as empresas da
+// região, do estado ou da cidade/agrupamento aberto. O layout é calculado
+// num espaço normalizado em que a forma em foco mede 1000 unidades no lado
+// maior (no país, as próprias coordenadas do mapa) e desenhado num grupo
+// com translate/scale: o grafo acompanha o zoom e o arraste e tem na tela o
+// mesmo tamanho em qualquer nível.
 //
 // Para que nenhuma aresta cruze outra, os logos ficam numa moldura em volta
 // do Brasil (fileira em cima, coluna à direita, fileira embaixo e coluna à
@@ -22,22 +26,18 @@ const CARD_PAD = 4;
 const BADGE_R = 11;
 const NAME_SIZE = 19; // fonte do nome do polo (igual a .graph-name no CSS)
 
-// Moldura: borda interna dos cartões de cada lado (os cartões ficam do lado
-// de fora dela) e espaçamentos ao longo da moldura.
-const FRAME = { left: -110, right: 1090, top: -70, bottom: 1060 };
-// As fileiras ficam entre as colunas (com folga nas pontas) e as colunas
-// vão até os cantos: assim nenhum raio precisa passar por cartões alheios.
-const ROW_SPAN = [FRAME.left + 34, FRAME.right - 34]; // x das fileiras
-const COL_SPAN = [FRAME.top - CARD_H + 4, FRAME.bottom + CARD_H - 4]; // y das colunas
+const UNIT = 1000; // lado maior da forma em foco, no espaço normalizado
 const CARD_SPACING = 7; // entre cartões do mesmo polo
 const CLUSTER_GAP = 22; // mínimo entre polos vizinhos
 
 /**
- * Polos em ordem horária a partir do canto inferior esquerdo, com a cor e o
- * lugar preferido na moldura: lado ('left', 'top', 'right', 'bottom') e a
- * coordenada do centro do trecho (y nas colunas, x nas fileiras). Os
- * cartões se acomodam a partir daí sem sair da ordem. Polos novos, que
- * apareçam numa atualização do database.csv, vão para o fim da ordem.
+ * Vista do país: polos em ordem horária a partir do canto inferior
+ * esquerdo, com a cor e o lugar preferido na moldura: lado ('left', 'top',
+ * 'right', 'bottom') e a coordenada do centro do trecho (y nas colunas, x
+ * nas fileiras). Os cartões se acomodam a partir daí sem sair da ordem.
+ * Polos novos, que apareçam numa atualização do database.csv, vão para o
+ * fim da ordem. Nos outros níveis o lugar de cada polo sai da direção da
+ * sua âncora (ver autoPlaces); a cor continua a desta tabela.
  */
 const ORDER = [
   ['interior-do-rio-grande-do-sul', '#d83a52', 'left', 1000],
@@ -68,19 +68,21 @@ function el(tag, attrs = {}, parent = null) {
 const fmt = (v) => Math.round(v * 100) / 100;
 
 /**
- * Máscara do Brasil em baixa resolução (1 px = RES unidades do mapa), para
- * saber se um ponto cai em terra (usada para afastar os nós da costa).
+ * Máscara da forma em foco em baixa resolução (1 px = RES unidades do
+ * espaço normalizado), para saber se um ponto cai sobre ela (usada para
+ * afastar os nós da costa/divisa). `paths` estão em coordenadas do mapa.
  */
 const RES = 4;
-function landMask(paths, [w, h]) {
+function landMask(paths, [x0, y0], k, [w, h]) {
   const cw = Math.ceil(w / RES) + 2;
   const ch = Math.ceil(h / RES) + 2;
   const canvas = document.createElement('canvas');
   canvas.width = cw;
   canvas.height = ch;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.scale(1 / RES, 1 / RES);
-  ctx.lineWidth = RES * 3; // engorda o contorno: o nó não encosta na costa
+  ctx.scale(1 / (RES * k), 1 / (RES * k));
+  ctx.translate(-x0, -y0);
+  ctx.lineWidth = RES * 3 * k; // engorda o contorno: o nó não encosta na borda
   for (const d of paths) {
     const p = new Path2D(d);
     ctx.fill(p);
@@ -102,40 +104,54 @@ function cardSize(c) {
   return [w, Math.max(h, 26)];
 }
 
-// Lados da moldura em ordem horária, a partir do canto inferior esquerdo:
-// comprimento, normal para dentro, medida do cartão ao longo do lado, centro
-// do cartão na posição s do lado e posição s de uma coordenada do mapa.
-const SIDES = {
-  left: { // coluna da esquerda, de baixo para cima
-    len: COL_SPAN[1] - COL_SPAN[0], normal: [1, 0], along: (w, h) => h,
-    center: (s, w, h) => [FRAME.left - w / 2, COL_SPAN[1] - s - h / 2],
-    at: (v) => COL_SPAN[1] - v,
-  },
-  top: { // fileira de cima, da esquerda para a direita
-    len: ROW_SPAN[1] - ROW_SPAN[0], normal: [0, 1], along: (w) => w,
-    center: (s, w, h) => [ROW_SPAN[0] + s + w / 2, FRAME.top - h / 2],
-    at: (v) => v - ROW_SPAN[0],
-  },
-  right: { // coluna da direita, de cima para baixo
-    len: COL_SPAN[1] - COL_SPAN[0], normal: [-1, 0], along: (w, h) => h,
-    center: (s, w, h) => [FRAME.right + w / 2, COL_SPAN[0] + s + h / 2],
-    at: (v) => v - COL_SPAN[0],
-  },
-  bottom: { // fileira de baixo, da direita para a esquerda
-    len: ROW_SPAN[1] - ROW_SPAN[0], normal: [0, -1], along: (w) => w,
-    center: (s, w, h) => [ROW_SPAN[1] - s - w / 2, FRAME.bottom + h / 2],
-    at: (v) => ROW_SPAN[1] - v,
-  },
-};
+/**
+ * Moldura em volta da forma em foco (w x h no espaço normalizado): borda
+ * interna dos cartões de cada lado (os cartões ficam do lado de fora dela).
+ * As fileiras ficam entre as colunas (com folga nas pontas) e as colunas vão
+ * até os cantos: assim nenhum raio precisa passar por cartões alheios.
+ *
+ * Lados em ordem horária, a partir do canto inferior esquerdo: comprimento,
+ * normal para dentro, medida do cartão ao longo do lado, centro do cartão na
+ * posição s do lado e posição s de uma coordenada do mapa.
+ */
+function makeSides(w, h) {
+  const FRAME = { left: -110, right: w + 90, top: -70, bottom: h + 70 };
+  const ROW_SPAN = [FRAME.left + 34, FRAME.right - 34]; // x das fileiras
+  const COL_SPAN = [FRAME.top - CARD_H + 4, FRAME.bottom + CARD_H - 4]; // y das colunas
+  return {
+    left: { // coluna da esquerda, de baixo para cima
+      len: COL_SPAN[1] - COL_SPAN[0], normal: [1, 0], along: (w, h) => h,
+      center: (s, w, h) => [FRAME.left - w / 2, COL_SPAN[1] - s - h / 2],
+      at: (v) => COL_SPAN[1] - v,
+    },
+    top: { // fileira de cima, da esquerda para a direita
+      len: ROW_SPAN[1] - ROW_SPAN[0], normal: [0, 1], along: (w) => w,
+      center: (s, w, h) => [ROW_SPAN[0] + s + w / 2, FRAME.top - h / 2],
+      at: (v) => v - ROW_SPAN[0],
+    },
+    right: { // coluna da direita, de cima para baixo
+      len: COL_SPAN[1] - COL_SPAN[0], normal: [-1, 0], along: (w, h) => h,
+      center: (s, w, h) => [FRAME.right + w / 2, COL_SPAN[0] + s + h / 2],
+      at: (v) => v - COL_SPAN[0],
+    },
+    bottom: { // fileira de baixo, da direita para a esquerda
+      len: ROW_SPAN[1] - ROW_SPAN[0], normal: [0, -1], along: (w) => w,
+      center: (s, w, h) => [ROW_SPAN[1] - s - w / 2, FRAME.bottom + h / 2],
+      at: (v) => ROW_SPAN[1] - v,
+    },
+    FRAME,
+  };
+  }
 const SIDE_ORDER = ['left', 'top', 'right', 'bottom'];
 
 /**
  * Percorre a moldura colocando os cartões em sequência, cada polo a partir
  * do seu lugar preferido (ou logo depois do polo anterior, se ele ainda
  * ocupa esse lugar). `pull` (0 a 1) aproxima os lugares preferidos do início
- * quando não cabe tudo. Devolve null se não couber.
+ * quando não cabe tudo. `order` é a sequência dos lados (sempre em sentido
+ * horário, começando por qualquer um). Devolve null se não couber.
  */
-function walk(clusters, pull) {
+function walk(clusters, pull, SIDES, order = SIDE_ORDER) {
   let side = 0;
   let s = 0;
   const out = [];
@@ -143,7 +159,7 @@ function walk(clusters, pull) {
     if (i > 0) s += CLUSTER_GAP;
     if (k.place) {
       // início desejado: centro preferido menos metade do trecho
-      const want = SIDE_ORDER.indexOf(k.place[0]);
+      const want = order.indexOf(k.place[0]);
       const sd = SIDES[k.place[0]];
       const len = k.items.reduce((a, c) => a + sd.along(...cardSize(c)) + CARD_SPACING, -CARD_SPACING);
       const start = Math.max(0, sd.at(k.place[1]) * (1 - pull) - len / 2);
@@ -157,15 +173,15 @@ function walk(clusters, pull) {
     const cards = [];
     for (const c of k.items) {
       const [w, h] = cardSize(c);
-      let along = SIDES[SIDE_ORDER[side]].along(w, h);
-      while (s + along > SIDES[SIDE_ORDER[side]].len) {
+      let along = SIDES[order[side]].along(w, h);
+      while (s + along > SIDES[order[side]].len) {
         side += 1;
         s = 0;
-        if (side >= SIDE_ORDER.length) return null;
-        along = SIDES[SIDE_ORDER[side]].along(w, h);
+        if (side >= order.length) return null;
+        along = SIDES[order[side]].along(w, h);
       }
-      const [x, y] = SIDES[SIDE_ORDER[side]].center(s, w, h);
-      cards.push({ c, x, y, w, h, side: SIDE_ORDER[side] });
+      const [x, y] = SIDES[order[side]].center(s, w, h);
+      cards.push({ c, x, y, w, h, side: order[side] });
       s += along + CARD_SPACING;
     }
     out.push(cards);
@@ -173,15 +189,11 @@ function walk(clusters, pull) {
   return out;
 }
 
-/** Posição dos cartões e dos nós de todos os polos. */
-function layout(clusters, isLand) {
-  let placed = null;
-  for (let pull = 0; pull <= 1 && !placed; pull += 0.05) placed = walk(clusters, pull);
-  if (!placed) {
-    console.warn('Grafo: os logos não cabem na moldura');
-    return [];
-  }
-
+/**
+ * Nó e pontas dos raios de cada polo, com os cartões já na moldura
+ * (`placed[i]` são os cartões de clusters[i]). Preenche k.hub e k.cards.
+ */
+function placeHubs(clusters, placed, isLand, SIDES) {
   clusters.forEach((k, i) => {
     const cards = placed[i];
     // pontos da borda interna de cada cartão (o lado virado para o Brasil)
@@ -210,17 +222,134 @@ function layout(clusters, isLand) {
     // O número fica logo antes do meio da borda virada para o Brasil e o raio
     // termina nele: como o nó está do lado de dentro, o raio nunca entra na
     // faixa dos cartões.
-    k.cards = cards.map((p, i) => {
+    k.cards = cards.map((p, j) => {
       const [sx, sy] = SIDES[p.side].normal;
-      const bx = pts[i][0] + sx * (BADGE_R + 1);
-      const by = pts[i][1] + sy * (BADGE_R + 1);
+      const bx = pts[j][0] + sx * (BADGE_R + 1);
+      const by = pts[j][1] + sy * (BADGE_R + 1);
       const ddx = bx - k.hub[0];
       const ddy = by - k.hub[1];
       const dl = Math.hypot(ddx, ddy) || 1;
       return { ...p, bx, by, ex: bx - (ddx / dl) * BADGE_R, ey: by - (ddy / dl) * BADGE_R };
     });
   });
-  return clusters;
+}
+
+/** Arestas de um polo: a linha pontilhada e os raios. */
+const edgesOf = (k) => [
+  [k.anchor[0], k.anchor[1], k.hub[0], k.hub[1]],
+  ...k.cards.map((p) => [k.hub[0], k.hub[1], p.ex, p.ey]),
+];
+
+/** Quantos pares de arestas de polos diferentes se cruzam. */
+function crossCount(clusters) {
+  const edges = clusters.map(edgesOf);
+  let n = 0;
+  for (let i = 0; i < edges.length; i++) {
+    for (let j = i + 1; j < edges.length; j++) {
+      for (const a of edges[i]) for (const b of edges[j]) if (segsCross(a, b)) n++;
+    }
+  }
+  return n;
+}
+
+/**
+ * Posição dos cartões e dos nós de todos os polos. Na vista do país a ordem
+ * e os lugares são os de ORDER. Nos outros níveis (`auto`) a volta na moldura
+ * pode começar por qualquer lado e a ordem dos polos é ajustada trocando
+ * vizinhos: fica a combinação sem arestas cruzadas que acomoda os polos mais
+ * perto dos seus lugares preferidos (k.target). `clusters` é reordenado.
+ */
+function layout(clusters, isLand, SIDES, auto = false) {
+  if (!auto) {
+    let placed = null;
+    for (let pull = 0; pull <= 1 && !placed; pull += 0.05) placed = walk(clusters, pull, SIDES);
+    if (!placed) {
+      console.warn('Grafo: os logos não cabem na moldura');
+      return;
+    }
+    placeHubs(clusters, placed, isLand, SIDES);
+    return;
+  }
+
+  // custo de uma ordem: cruzamentos, depois aperto, depois distância
+  const evaluate = (seq, order) => {
+    for (let pull = 0; pull <= 1; pull += 0.05) {
+      const p = walk(seq, pull, SIDES, order);
+      if (!p) continue;
+      placeHubs(seq, p, isLand, SIDES);
+      const dev = seq.reduce((a, k, i) => {
+        const mx = p[i].reduce((v, q) => v + q.x, 0) / p[i].length;
+        const my = p[i].reduce((v, q) => v + q.y, 0) / p[i].length;
+        return a + Math.hypot(mx - k.target[0], my - k.target[1]) * p[i].length;
+      }, 0);
+      return { score: crossCount(seq) * 1e9 + pull * 1e7 + dev, seq, order, p };
+    }
+    return null;
+  };
+  let best = null;
+  for (let r = 0; r < SIDE_ORDER.length; r++) {
+    const order = [...SIDE_ORDER.slice(r), ...SIDE_ORDER.slice(0, r)];
+    const pos = (k) => order.indexOf(k.place[0]) * 1e5 + SIDES[k.place[0]].at(k.place[1]);
+    let cur = evaluate([...clusters].sort((a, b) => pos(a) - pos(b)), order);
+    // troca de vizinhos enquanto melhorar
+    for (let round = 0; cur && round < 30; round++) {
+      let improved = false;
+      for (let i = 0; i + 1 < cur.seq.length; i++) {
+        const seq = [...cur.seq];
+        [seq[i], seq[i + 1]] = [seq[i + 1], seq[i]];
+        const cand = evaluate(seq, order);
+        if (cand && cand.score < cur.score - 1e-6) {
+          cur = cand;
+          improved = true;
+        }
+      }
+      if (!improved) break;
+    }
+    if (cur && (!best || cur.score < best.score)) best = cur;
+  }
+  if (!best) {
+    console.warn('Grafo: os logos não cabem na moldura');
+    return;
+  }
+  clusters.splice(0, clusters.length, ...best.seq);
+  placeHubs(clusters, best.p, isLand, SIDES);
+}
+
+/**
+ * Lugar preferido de cada polo fora da vista do país: o ponto da moldura na
+ * direção da âncora, vista do centro das âncoras. Assim os polos se
+ * espalham pela moldura mesmo quando estão todos num canto da forma. Um polo
+ * sozinho vai para a coluna mais próxima da âncora (no empate, a esquerda,
+ * longe do painel), na altura dela: em coluna o leque fica compacto. A
+ * ordem sai de layout.
+ */
+function autoPlaces(clusters, SIDES) {
+  const { FRAME } = SIDES;
+  if (clusters.length === 1) {
+    const k = clusters[0];
+    const [ax, ay] = k.anchor;
+    const side = (ax - FRAME.left) * 0.85 <= FRAME.right - ax ? 'left' : 'right';
+    k.place = [side, ay];
+    k.target = [FRAME[side], ay];
+    return;
+  }
+  const cx = clusters.reduce((a, k) => a + k.anchor[0], 0) / clusters.length;
+  const cy = clusters.reduce((a, k) => a + k.anchor[1], 0) / clusters.length;
+  for (const k of clusters) {
+    let dx = k.anchor[0] - cx;
+    let dy = k.anchor[1] - cy;
+    if (Math.hypot(dx, dy) < 1) [dx, dy] = [0, 1];
+    const hits = [
+      ['left', dx < 0 ? (FRAME.left - cx) / dx : Infinity],
+      ['right', dx > 0 ? (FRAME.right - cx) / dx : Infinity],
+      ['top', dy < 0 ? (FRAME.top - cy) / dy : Infinity],
+      ['bottom', dy > 0 ? (FRAME.bottom - cy) / dy : Infinity],
+    ].sort((a, b) => a[1] - b[1]);
+    const [side, t] = hits[0];
+    const v = side === 'left' || side === 'right' ? cy + dy * t : cx + dx * t;
+    k.place = [side, v];
+    k.target = [cx + dx * t, cy + dy * t];
+  }
 }
 
 /** Os segmentos se cruzam (fora das pontas)? */
@@ -274,18 +403,28 @@ function namePlacement(anchor, hub, len, taken) {
 }
 
 /**
- * Desenha o grafo em `layer`.
+ * Desenha em `layer` o grafo das empresas `items`, em volta de `box`.
  * @param {SVGGElement} layer
- * @param {object} companies  resultado de loadCompanies
+ * @param {object[]} items  empresas a mostrar (todas, ou as do recorte aberto)
  * @param {object} opts
- * @param {number[]} opts.size  [largura, altura] do Brasil em unidades do mapa
- * @param {string[]} opts.land  paths do contorno do Brasil (as regiões)
+ * @param {number[]} opts.box  [x, y, largura, altura] da forma em foco, em unidades do mapa
+ * @param {string[]} opts.land  paths da forma em foco (os nós e raios ficam fora dela)
+ * @param {object} opts.clusterLabels  companies.clusterLabels (âncora de cada polo)
+ * @param {boolean} opts.country  vista do país: lugares fixos de ORDER e âncora do polo inteiro
  * @param {(id:string)=>string} opts.clusterName  nome do polo no idioma atual
+ * @returns {{refreshText:()=>void, scale:number, lines:number[][], boxes:number[][]}|null}
+ *   null se não houver empresas; `lines` são as linhas pontilhadas e `boxes`
+ *   as caixas dos nomes dos polos ([x0, y0, x1, y1]), em coordenadas do mapa
  */
-export function drawGraph(layer, companies, { size, land, clusterName }) {
+export function drawGraph(layer, items, { box, land, clusterLabels, country, clusterName }) {
   layer.replaceChildren();
+  const [x0, y0, bw, bh] = box;
+  const scale = Math.max(bw, bh) / UNIT; // unidades do mapa por unidade normalizada
+  const w = bw / scale;
+  const h = bh / scale;
+  const norm = ([x, y]) => [(x - x0) / scale, (y - y0) / scale];
   const groups = new Map();
-  for (const c of companies.list) {
+  for (const c of items) {
     if (!c.cluster) continue;
     if (!groups.has(c.cluster)) groups.set(c.cluster, []);
     groups.get(c.cluster).push(c);
@@ -293,27 +432,47 @@ export function drawGraph(layer, companies, { size, land, clusterName }) {
   const known = new Map(ORDER.map(([id, color, side, at]) => [id, { color, place: [side, at] }]));
   const ids = [...ORDER.map(([id]) => id), ...[...groups.keys()].filter((id) => !known.has(id))];
   let auto = 0;
+  // Âncora: no país, o ponto do polo inteiro; nos outros níveis, a média
+  // das cidades/agrupamentos do recorte que têm empresas do polo.
+  const anchorOf = (id, list) => {
+    if (country && clusterLabels[id]?.anchor) return clusterLabels[id].anchor;
+    const pts = [...new Map(list.filter((c) => c.pt).map((c) => [c.pt.join(), c.pt])).values()];
+    if (!pts.length) return clusterLabels[id]?.anchor ?? null;
+    return [0, 1].map((i) => Math.round((pts.reduce((a, q) => a + q[i], 0) / pts.length) * 100) / 100);
+  };
   const clusters = ids
-    .filter((id) => groups.has(id) && companies.clusterLabels[id]?.anchor)
+    .filter((id) => groups.has(id))
     .map((id) => {
-      const info = companies.clusterLabels[id];
-      const items = [...groups.get(id)].sort((a, b) => (a.number ?? 999) - (b.number ?? 999) || a.name.localeCompare(b.name));
+      const info = clusterLabels[id] ?? {};
+      const list = [...groups.get(id)].sort((a, b) => (a.number ?? 999) - (b.number ?? 999) || a.name.localeCompare(b.name));
       const names = [info.pt ?? id, info.en ?? id];
+      const anchor = anchorOf(id, list);
       return {
         id,
-        anchor: info.anchor,
+        anchorMap: anchor,
+        anchor: anchor && norm(anchor),
         color: known.get(id)?.color ?? AUTO_COLORS[auto++ % AUTO_COLORS.length],
-        place: known.get(id)?.place,
-        items,
+        place: country ? known.get(id)?.place : null,
+        items: list,
         nameLength: Math.max(...names.map((s) => s.length)) * NAME_SIZE * 0.56,
       };
-    });
-  layout(clusters, landMask(land, size));
+    })
+    .filter((c) => c.anchor);
+  if (!clusters.length) return null;
+  const SIDES = makeSides(w, h);
+  if (!country) autoPlaces(clusters, SIDES);
+  layout(clusters, landMask(land, [x0, y0], scale, [w, h]), SIDES, !country);
 
-  const gLinks = el('g', { class: 'graph-links' }, layer);
-  const gCards = el('g', { class: 'graph-cards' }, layer);
-  const gHubs = el('g', { class: 'graph-hubs' }, layer);
+  // tudo no espaço normalizado; o grupo leva para as coordenadas do mapa
+  const root = el('g', {
+    class: 'graph-root',
+    transform: scale === 1 && !x0 && !y0 ? null : `translate(${fmt(x0)} ${fmt(y0)}) scale(${scale.toPrecision(6)})`,
+  }, layer);
+  const gLinks = el('g', { class: 'graph-links' }, root);
+  const gCards = el('g', { class: 'graph-cards' }, root);
+  const gHubs = el('g', { class: 'graph-hubs' }, root);
   const nameNodes = [];
+  const nameBoxes = [];
   const edges = [];
   // caixas já ocupadas (cartões e nomes), para os nomes não se sobreporem
   const taken = clusters.flatMap((k) => (k.cards ?? []).map((p) => [p.x - p.w / 2, p.y - p.h / 2, p.x + p.w / 2, p.y + p.h / 2]));
@@ -325,12 +484,13 @@ export function drawGraph(layer, companies, { size, land, clusterName }) {
     const g = el('g', { class: 'graph-cluster', 'data-cluster': k.id, style: `--c:${color}` }, gLinks);
 
     // linha pontilhada do polo até o nó
-    el('line', { x1: anchor[0], y1: anchor[1], x2: fmt(hx), y2: fmt(hy), class: 'graph-connector-casing' }, g);
-    el('line', { x1: anchor[0], y1: anchor[1], x2: fmt(hx), y2: fmt(hy), class: 'graph-connector' }, g);
+    el('line', { x1: fmt(anchor[0]), y1: fmt(anchor[1]), x2: fmt(hx), y2: fmt(hy), class: 'graph-connector-casing' }, g);
+    el('line', { x1: fmt(anchor[0]), y1: fmt(anchor[1]), x2: fmt(hx), y2: fmt(hy), class: 'graph-connector' }, g);
     edges.push([k.id, [anchor[0], anchor[1], hx, hy]]);
 
     // nome do polo ao longo da linha, perto do nó
     const np = namePlacement(anchor, k.hub, k.nameLength, taken);
+    nameBoxes.push(np.box);
     const name = el('text', {
       x: fmt(np.x), y: fmt(np.y), dy: '-0.6em', class: 'graph-name', 'text-anchor': 'middle',
       transform: `rotate(${fmt(np.angle)} ${fmt(np.x)} ${fmt(np.y)})`,
@@ -381,7 +541,7 @@ export function drawGraph(layer, companies, { size, land, clusterName }) {
     }
 
     const gh = el('g', { style: `--c:${color}` }, gHubs);
-    el('circle', { cx: anchor[0], cy: anchor[1], r: 5, class: 'graph-anchor' }, gh);
+    el('circle', { cx: fmt(anchor[0]), cy: fmt(anchor[1]), r: 5, class: 'graph-anchor' }, gh);
     el('circle', { cx: fmt(hx), cy: fmt(hy), r: 7, class: 'graph-hub' }, gh);
   }
 
@@ -389,7 +549,7 @@ export function drawGraph(layer, companies, { size, land, clusterName }) {
   for (let i = 0; i < edges.length; i++) {
     for (let j = i + 1; j < edges.length; j++) {
       if (edges[i][0] !== edges[j][0] && segsCross(edges[i][1], edges[j][1])) {
-        console.warn(`Grafo: arestas de ${edges[i][0]} e ${edges[j][0]} se cruzam; reveja ORDER em graph.js`);
+        console.warn(`Grafo: arestas de ${edges[i][0]} e ${edges[j][0]} se cruzam${country ? '; reveja ORDER em graph.js' : ''}`);
       }
     }
   }
@@ -398,5 +558,8 @@ export function drawGraph(layer, companies, { size, land, clusterName }) {
     for (const [node, id] of nameNodes) node.textContent = clusterName(id);
   };
   refreshText();
-  return { refreshText };
+  const toMap = ([x, y]) => [x0 + x * scale, y0 + y * scale];
+  const lines = clusters.filter((k) => k.hub).map((k) => [...toMap(k.anchor), ...toMap(k.hub)]);
+  const boxes = nameBoxes.map(([a, b, c, d]) => [...toMap([a, b]), ...toMap([c, d])]);
+  return { refreshText, scale, lines, boxes };
 }

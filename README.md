@@ -37,7 +37,7 @@ The map covers major hubs such as Manaus, Brasília, Campina Grande, Salvador, B
 1. Edit `database.csv` (UTF-8, one row per organization unit).
 2. Optional: run `python scripts/build_companies.py` to check the report and preview the site locally.
 3. Commit and push. On `main`, GitHub Actions regenerates the data and publishes the site.
-4. New organization or new logo: put the logo in `logos/` as `NN_name.png` and run `python scripts/build_logos.py` before `build_companies.py`; commit `docs/assets/logos/`. A new `Polo` appears in the graph automatically; to choose its place and color, add it to `ORDER` in `docs/js/graph.js`.
+4. New organization or new logo: put the logo in `logos/` as `NN_name.png` and run `python scripts/build_logos.py` before `build_companies.py`; commit `docs/assets/logos/`. A new `Polo` appears in the graph automatically; to choose its place and color in the country view, add it to `ORDER` in `docs/js/graph.js` (region, state and city views place the clusters on their own, showing only the companies of that subset).
 
 ### Columns
 

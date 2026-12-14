@@ -159,6 +159,7 @@ def main(argv: list[str]) -> int:
             "unit": loc["unit"],
             "unitCore": loc["unitCore"],
             "unitKind": loc["unitKind"],
+            "pt": loc["label"],  # ponto da cidade/agrupamento no mapa (âncora do grafo)
             "approx": approx or None,
             "cluster": cluster,
             "areas": [area] if area else [],

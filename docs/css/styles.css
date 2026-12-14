@@ -631,15 +631,16 @@ svg:not([data-level='country']) .pcb-country {
 }
 
 /* rótulos (tamanho de fonte calculado em JS para ficar constante na tela) */
-/* grafo dos polos (js/graph.js): só na vista do país */
-.layer-graph {
-  transition: opacity 0.35s, visibility 0s;
+/* grafo dos polos (js/graph.js): o do recorte aberto, que entra ao fim do zoom */
+.layer-graph,
+.layer-signature {
+  transition: opacity 0.35s;
 }
 
-svg:not([data-level='country']) .layer-graph {
+.layer-graph.hidden,
+.layer-signature.hidden {
   opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.2s, visibility 0s 0.2s;
+  transition: none;
 }
 
 .graph-connector,
@@ -790,7 +791,7 @@ svg:not([data-level='country']) .layer-graph {
   font-weight: 700;
 }
 
-/* assinatura do autor (visível no nível país) */
+/* assinatura do autor (no país e dentro do estado aberto; ver placeSignature) */
 .layer-signature {
   pointer-events: none;
 }
@@ -808,7 +809,9 @@ svg:not([data-level='country']) .layer-graph {
   transition: opacity 0.4s;
 }
 
-svg[data-level='country'] .signature {
+svg[data-level='country'] .signature,
+svg[data-level='state'] .signature,
+svg[data-level='unit'] .signature {
   opacity: 0.9;
 }
 
