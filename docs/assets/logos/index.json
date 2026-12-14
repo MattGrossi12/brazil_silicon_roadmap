@@ -199,7 +199,7 @@
  },
  "34": {
   "file": "34.webp",
-  "w": 79,
+  "w": 251,
   "h": 110,
   "dark": false
  },
@@ -245,14 +245,14 @@
   "h": 94,
   "dark": false
  },
- "43": {
-  "file": "43.webp",
+ "42": {
+  "file": "42.webp",
   "w": 300,
   "h": 65,
   "dark": false
  },
- "44": {
-  "file": "44.webp",
+ "43": {
+  "file": "43.webp",
   "w": 271,
   "h": 110,
   "dark": false

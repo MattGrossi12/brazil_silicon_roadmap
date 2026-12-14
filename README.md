@@ -14,8 +14,8 @@ The roadmap tracks companies, research centers and institutions working in integ
 
 From `database.csv`:
 
-- 44 organizations identified
-- 59 mapped points across Brazil
+- 43 organizations identified
+- 58 mapped points across Brazil
 - 13 geographic clusters identified
 - 5 organization categories represented
 
