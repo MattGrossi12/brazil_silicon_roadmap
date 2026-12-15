@@ -1,9 +1,11 @@
 // Exporta o mapa como PNG, exatamente como está na tela (nível, zoom e
-// posição atuais). O SVG é clonado com tudo o que ele usa embutido — o CSS
+// posição atuais), com uma faixa no alto com o título "Brazil Silicon
+// Roadmap" na fonte do título do site. O SVG é clonado com tudo o que ele usa embutido — o CSS
 // do site, a fonte Inter e as imagens (logos e textura de circuito) como
 // data URLs —, desenhado num canvas e baixado como arquivo.
 
-const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap';
+const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Inter:wght@400;500;600;700;800&display=swap';
+const TITLE = 'Brazil Silicon Roadmap';
 const MAX_SIDE = 6000; // lado máximo do PNG, em pixels
 
 const cache = new Map(); // url -> data URL
@@ -41,7 +43,7 @@ function siteCss() {
 }
 
 /**
- * @font-face da Inter com os arquivos embutidos (só os subconjuntos latinos,
+ * @font-face da Inter e da Dancing Script (título) com os arquivos embutidos (só os subconjuntos latinos,
  * que cobrem português e os demais idiomas do site). Sem rede, devolve ''
  * e o PNG sai com a fonte de reserva.
  */
@@ -170,26 +172,57 @@ export async function exportMapPng(svg, filename, background, overlays = []) {
 
   const style = document.createElementNS(SVG_NS, 'style');
   style.textContent = `${await fontCss()}\n${siteCss()}`;
+  // Faixa do título no alto, com o fundo da página; a fonte cabe na largura
+  // (a Dancing Script ocupa ~8,6 vezes o tamanho da fonte nesse texto).
+  const band = Math.round(Math.min(110, Math.max(56, width * 0.06)));
+  const titleSize = Math.min(band * 0.66, (width * 0.88) / 8.6);
+  const pageBg = getComputedStyle(document.body).backgroundColor;
+  const total = height + band;
+  const titleBand = () => {
+    const g = document.createElementNS(SVG_NS, 'g');
+    const bg = document.createElementNS(SVG_NS, 'rect');
+    for (const [k, v] of Object.entries({ x: 0, y: 0, width, height: band, fill: pageBg })) bg.setAttribute(k, v);
+    g.append(bg);
+    // sombra (como o text-shadow do título no site) e o texto em branco
+    for (const [dx, dy, fill] of [[2, 3, 'rgba(0,0,0,0.35)'], [0, 0, '#ffffff']]) {
+      const text = document.createElementNS(SVG_NS, 'text');
+      for (const [k, v] of Object.entries({
+        x: width / 2 + dx, y: band / 2 + dy, fill, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        'font-family': "'Dancing Script', 'Brush Script MT', cursive", 'font-weight': 700, 'font-size': titleSize.toFixed(1),
+      })) text.setAttribute(k, v);
+      text.textContent = TITLE;
+      g.append(text);
+    }
+    return g;
+  };
+
   const build = (withOverlays) => {
     const root = document.createElementNS(SVG_NS, 'svg');
     root.setAttribute('xmlns', SVG_NS);
     root.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
     root.setAttribute('width', width);
-    root.setAttribute('height', height);
-    root.setAttribute('viewBox', `0 0 ${width} ${height}`);
-    root.append(style.cloneNode(true), map.cloneNode(true));
+    root.setAttribute('height', total);
+    root.setAttribute('viewBox', `0 0 ${width} ${total}`);
+    // regras como "svg:not([data-level='country']) .pcb-country" valem também
+    // para este <svg> externo: sem o nível, o floorplan sumiria
+    if (svg.dataset.level) root.setAttribute('data-level', svg.dataset.level);
+    // o mapa e o painel ficam abaixo da faixa do título
+    const body = document.createElementNS(SVG_NS, 'g');
+    body.setAttribute('transform', `translate(0 ${band})`);
+    body.append(map.cloneNode(true));
+    root.append(style.cloneNode(true), titleBand(), body);
     if (withOverlays) {
       for (const el of overlays) {
         const r = el?.getBoundingClientRect();
         const over = r && r.width && r.height && r.left < rect.right && r.right > rect.left
           && r.top < rect.bottom && r.bottom > rect.top && !el.hidden;
-        if (over) root.append(overlayObject(el, rect));
+        if (over) body.append(overlayObject(el, rect));
       }
     }
     return new XMLSerializer().serializeToString(root);
   };
 
-  const scale = Math.min(Math.max(2, window.devicePixelRatio || 1), MAX_SIDE / Math.max(width, height));
+  const scale = Math.min(Math.max(2, window.devicePixelRatio || 1), MAX_SIDE / Math.max(width, total));
   let png = null;
   // Com o painel (HTML em <foreignObject>, que o Chrome só aceita no canvas
   // vindo de data URL); se o navegador recusar (ex.: Safari marca o canvas
@@ -198,7 +231,7 @@ export async function exportMapPng(svg, filename, background, overlays = []) {
     if (withOverlays && !overlays.length) continue;
     try {
       const markup = await inlineOverlayImages(build(withOverlays));
-      png = await rasterize(markup, width, height, scale, background, asDataUrl);
+      png = await rasterize(markup, width, total, scale, background, asDataUrl);
       break;
     } catch (err) {
       console.warn('Exportar: nova tentativa', err);
