@@ -244,7 +244,7 @@ function setupExport() {
     const name = ['brazil-silicon-roadmap', ...cut].join('-');
     try {
       // o painel lateral entra na imagem quando está por cima do mapa
-      await exportMapPng(svg, `${name}.png`, getComputedStyle(svg.parentElement).backgroundColor, [$('#panel')]);
+      await exportMapPng(svg, `${name}.png`, getComputedStyle(svg.parentElement).backgroundColor, map.levelTarget);
     } catch (err) {
       console.error(err);
       alert(t('map.export.error'));
