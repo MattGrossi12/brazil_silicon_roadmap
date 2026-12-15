@@ -18,11 +18,15 @@
 
 const NS = 'http://www.w3.org/2000/svg';
 
-// Cartões de logo, em unidades do mapa.
-const CARD_H = 38;
-const CARD_MIN_W = 46;
-const CARD_MAX_W = 112;
+// Cartões de logo, em unidades do mapa. LOGO_SCALE aumenta a imagem do
+// logo (a margem interna CARD_PAD fica igual).
+const LOGO_SCALE = 1.15;
 const CARD_PAD = 4;
+const logoBox = (outer) => (outer - 2 * CARD_PAD) * LOGO_SCALE + 2 * CARD_PAD;
+const CARD_H = logoBox(38);
+const CARD_MIN_W = logoBox(46);
+const CARD_MAX_W = logoBox(112);
+const CARD_MIN_H = logoBox(26);
 const BADGE_R = 11;
 const NAME_SIZE = 19; // fonte do nome do polo (igual a .graph-name no CSS)
 
@@ -47,11 +51,11 @@ const ORDER = [
   ['manaus', '#3f6fe0', 'top', 0],
   ['brasilia', '#e0403a', 'top', 650],
   ['campina-grande', '#3554b8', 'top', 1000],
-  ['salvador', '#1f9fd6', 'right', 160],
-  ['belo-horizonte-e-proximidades', '#6fb52c', 'right', 280],
-  ['interior-de-minas-gerais', '#e8533a', 'right', 420],
-  ['sao-jose-dos-campos-e-proximidades', '#2fb5e8', 'right', 590],
-  ['campinas-e-proximidades', '#2a86d6', 'right', 860],
+  ['salvador', '#1f9fd6', 'right', 60],
+  ['belo-horizonte-e-proximidades', '#6fb52c', 'right', 230],
+  ['interior-de-minas-gerais', '#e8533a', 'right', 360],
+  ['sao-jose-dos-campos-e-proximidades', '#2fb5e8', 'right', 520],
+  ['campinas-e-proximidades', '#2a86d6', 'right', 780],
   ['florianopolis', '#3dbb57', 'bottom', 600],
 ];
 const AUTO_COLORS = ['#e0403a', '#3f6fe0', '#3dbb57', '#e8b41f', '#a05be0', '#2fb5e8', '#e8533a'];
@@ -101,7 +105,7 @@ function cardSize(c) {
   const ratio = c.logo ? c.logo.w / c.logo.h : 2.6;
   const w = Math.min(CARD_MAX_W, Math.max(CARD_MIN_W, (CARD_H - 2 * CARD_PAD) * ratio + 2 * CARD_PAD));
   const h = c.logo ? Math.min(CARD_H, (w - 2 * CARD_PAD) / ratio + 2 * CARD_PAD) : CARD_H;
-  return [w, Math.max(h, 26)];
+  return [w, Math.max(h, CARD_MIN_H)];
 }
 
 /**
@@ -115,7 +119,7 @@ function cardSize(c) {
  * posição s do lado e posição s de uma coordenada do mapa.
  */
 function makeSides(w, h) {
-  const FRAME = { left: -110, right: w + 90, top: -70, bottom: h + 70 };
+  const FRAME = { left: -110, right: w + 90, top: -70, bottom: h + 90 };
   const ROW_SPAN = [FRAME.left + 34, FRAME.right - 34]; // x das fileiras
   const COL_SPAN = [FRAME.top - CARD_H + 4, FRAME.bottom + CARD_H - 4]; // y das colunas
   return {
@@ -211,13 +215,33 @@ function placeHubs(clusters, placed, isLand, SIDES) {
     // nó para dentro da moldura, mais fundo nos polos com muitos cartões
     // (assim o leque abre); mas nem o nó nem os raios sobre o Brasil
     const spanR = Math.max(...pts.map(([x, y]) => Math.hypot(x - cx, y - cy)));
-    const crossesLand = (hx, hy) => isLand(hx, hy) || pts.some(([px, py]) => {
-      for (let t = 0.05; t < 1; t += 0.05) if (isLand(hx + (px - hx) * t, hy + (py - hy) * t)) return true;
+    // os raios terminam nos números, logo à frente da borda dos cartões
+    const ends = cards.map((p, j) => {
+      const [sx, sy] = SIDES[p.side].normal;
+      return [pts[j][0] + sx * (BADGE_R + 1), pts[j][1] + sy * (BADGE_R + 1)];
+    });
+    const crossesLand = (hx, hy) => isLand(hx, hy) || ends.some(([px, py]) => {
+      for (let t = 0.02; t < 1; t += 0.02) if (isLand(hx + (px - hx) * t, hy + (py - hy) * t)) return true;
       return false;
     });
-    let depth = 55 + 0.38 * spanR;
+    const maxDepth = 55 + 0.38 * spanR;
+    let depth = maxDepth;
     while (depth > 30 && crossesLand(cx + nx * depth, cy + ny * depth)) depth -= 6;
     k.hub = [cx + nx * depth, cy + ny * depth];
+    // ainda encosta no Brasil: tenta girar a direção do nó, aos poucos
+    if (crossesLand(...k.hub)) {
+      search: for (const deg of [10, -10, 20, -20, 30, -30, 45, -45]) {
+        const a = (deg * Math.PI) / 180;
+        const rx = nx * Math.cos(a) - ny * Math.sin(a);
+        const ry = nx * Math.sin(a) + ny * Math.cos(a);
+        for (let d = maxDepth; d >= 30; d -= 6) {
+          if (!crossesLand(cx + rx * d, cy + ry * d)) {
+            k.hub = [cx + rx * d, cy + ry * d];
+            break search;
+          }
+        }
+      }
+    }
 
     // O número fica logo antes do meio da borda virada para o Brasil e o raio
     // termina nele: como o nó está do lado de dentro, o raio nunca entra na
@@ -252,6 +276,60 @@ function crossCount(clusters) {
   return n;
 }
 
+/** Se o segmento passa pelo retângulo (centro x, y; w x h), por Liang-Barsky. */
+function segHitsRect([x1, y1, x2, y2], { x, y, w, h }) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, q] of [[-dx, x1 - (x - w / 2)], [dx, x + w / 2 - x1], [-dy, y1 - (y - h / 2)], [dy, y + h / 2 - y1]]) {
+    if (Math.abs(p) < 1e-9) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) t0 = Math.max(t0, r);
+      else t1 = Math.min(t1, r);
+      if (t0 > t1) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Defeitos dos raios: quantos passam por um cartão que não é o seu ou por
+ * cima da forma em foco.
+ */
+function spokeFaults(clusters, isLand) {
+  const cards = clusters.flatMap((k) => k.cards);
+  let n = 0;
+  for (const k of clusters) {
+    for (const p of k.cards) {
+      const seg = [k.hub[0], k.hub[1], p.ex, p.ey];
+      for (const q of cards) if (q !== p && segHitsRect(seg, q)) n++;
+      for (let t = 0.02; t < 1; t += 0.02) {
+        if (isLand(seg[0] + (seg[2] - seg[0]) * t, seg[1] + (seg[3] - seg[1]) * t)) {
+          n++;
+          break;
+        }
+      }
+    }
+  }
+  return n;
+}
+
+const EXHAUSTIVE = 5; // até quantos polos a layout testa todas as ordens
+
+function* permutations(items) {
+  if (items.length <= 1) {
+    yield [...items];
+    return;
+  }
+  for (let i = 0; i < items.length; i++) {
+    const rest = [...items.slice(0, i), ...items.slice(i + 1)];
+    for (const p of permutations(rest)) yield [items[i], ...p];
+  }
+}
+
 /**
  * Posição dos cartões e dos nós de todos os polos. Na vista do país a ordem
  * e os lugares são os de ORDER. Nos outros níveis (`auto`) a volta na moldura
@@ -271,7 +349,8 @@ function layout(clusters, isLand, SIDES, auto = false) {
     return;
   }
 
-  // custo de uma ordem: cruzamentos, depois aperto, depois distância
+  // custo de uma ordem: cruzamentos, depois raios por cartões alheios ou
+  // sobre a forma, depois aperto, depois distância
   const evaluate = (seq, order) => {
     for (let pull = 0; pull <= 1; pull += 0.05) {
       const p = walk(seq, pull, SIDES, order);
@@ -282,7 +361,7 @@ function layout(clusters, isLand, SIDES, auto = false) {
         const my = p[i].reduce((v, q) => v + q.y, 0) / p[i].length;
         return a + Math.hypot(mx - k.target[0], my - k.target[1]) * p[i].length;
       }, 0);
-      return { score: crossCount(seq) * 1e9 + pull * 1e7 + dev, seq, order, p };
+      return { score: crossCount(seq) * 1e10 + spokeFaults(seq, isLand) * 1e9 + pull * 1e7 + dev, seq, order, p };
     }
     return null;
   };
@@ -290,9 +369,18 @@ function layout(clusters, isLand, SIDES, auto = false) {
   for (let r = 0; r < SIDE_ORDER.length; r++) {
     const order = [...SIDE_ORDER.slice(r), ...SIDE_ORDER.slice(0, r)];
     const pos = (k) => order.indexOf(k.place[0]) * 1e5 + SIDES[k.place[0]].at(k.place[1]);
-    let cur = evaluate([...clusters].sort((a, b) => pos(a) - pos(b)), order);
+    let cur = null;
+    if (clusters.length <= EXHAUSTIVE) {
+      // poucos polos: todas as ordens
+      for (const seq of permutations(clusters)) {
+        const cand = evaluate(seq, order);
+        if (cand && (!cur || cand.score < cur.score)) cur = cand;
+      }
+    } else {
+      cur = evaluate([...clusters].sort((a, b) => pos(a) - pos(b)), order);
+    }
     // troca de vizinhos enquanto melhorar
-    for (let round = 0; cur && round < 30; round++) {
+    for (let round = 0; cur && clusters.length > EXHAUSTIVE && round < 30; round++) {
       let improved = false;
       for (let i = 0; i + 1 < cur.seq.length; i++) {
         const seq = [...cur.seq];
