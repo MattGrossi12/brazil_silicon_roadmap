@@ -1600,6 +1600,55 @@ svg[data-level] .signature {
   margin-right: auto;
 }
 
+/* contribuintes do projeto (abaixo da descrição) */
+.contributors {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--on-bg-line);
+}
+
+.contributors h3 {
+  margin: 0 0 6px;
+  font-size: 1.2rem;
+  color: var(--on-bg);
+}
+
+.contrib-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 860px;
+  margin: 16px auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contrib-list a {
+  display: inline-block;
+  padding: 6px 12px;
+  border: 1px solid var(--surface-line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--on-bg);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.contrib-list a:hover,
+.contrib-list a:focus-visible {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.contrib-aff {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--on-bg-muted);
+}
+
 .footer {
   padding: 26px 20px 34px;
   border-top: 1px solid var(--on-bg-line);
