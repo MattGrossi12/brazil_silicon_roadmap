@@ -212,13 +212,6 @@ select {
   text-shadow: 2px 3px 0 rgba(0, 0, 0, 0.35);
 }
 
-.lead {
-  margin: 0 auto;
-  max-width: 680px;
-  font-size: 1.06rem;
-  color: var(--on-bg-muted);
-}
-
 .draft-banner {
   display: inline-block;
   margin: 18px auto 0;
