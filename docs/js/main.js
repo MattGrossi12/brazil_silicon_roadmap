@@ -242,9 +242,12 @@ function setupExport() {
     label.textContent = t('map.export.busy');
     const cut = [view.region && view.level === 'region' ? view.region : null, view.uf, view.unit].filter(Boolean);
     const name = ['brazil-silicon-roadmap', ...cut].join('-');
+    // título com o recorte: o estado (também na cidade), a região ou o Brasil
+    const place = view.uf ? map.statesById.get(view.uf).name
+      : view.level === 'region' ? t(`region.${view.region}`) : 'Brazil';
     try {
-      // o painel lateral entra na imagem quando está por cima do mapa
-      await exportMapPng(svg, `${name}.png`, getComputedStyle(svg.parentElement).backgroundColor, map.levelTarget);
+      await exportMapPng(svg, `${name}.png`, getComputedStyle(svg.parentElement).backgroundColor,
+        map.levelTarget, `${place} Silicon Roadmap`);
     } catch (err) {
       console.error(err);
       alert(t('map.export.error'));

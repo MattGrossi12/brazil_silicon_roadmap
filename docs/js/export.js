@@ -3,12 +3,13 @@
 // O recorte aproxima o conteúdo do nível — a forma em foco e os cartões das
 // empresas — até a borda dele, sem cortar nenhuma empresa visível; o painel
 // lateral fica de fora. No alto, por cima do mapa e sem fundo, o título
-// "Brazil Silicon Roadmap" na fonte do título do site. O SVG é clonado com
+// "<recorte> Silicon Roadmap" (Brazil, a região ou o estado) na fonte do
+// título do site. O SVG é clonado com
 // tudo o que ele usa embutido — o CSS do site, as fontes e as imagens (logos
 // e textura de circuito) como data URLs —, desenhado num canvas e baixado.
 
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Inter:wght@400;500;600;700;800&display=swap';
-const TITLE = 'Brazil Silicon Roadmap';
+const TITLE_FONT = "'Dancing Script', 'Brush Script MT', cursive";
 const OUTPUT = 4096; // lado do PNG, em pixels (o máximo de área do canvas no Safari do iPhone)
 const TITLE_SCALE = 1.2 * 1.3 * 1.3; // tamanho do título em relação ao da primeira versão
 
@@ -88,6 +89,18 @@ async function inlineImages(root) {
   }));
 }
 
+/** Largura do texto na fonte do título, em múltiplos do tamanho da fonte. */
+async function textEm(text) {
+  try {
+    await document.fonts.load(`700 100px ${TITLE_FONT}`, text);
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = `700 100px ${TITLE_FONT}`;
+    return ctx.measureText(text).width / 100 + 0.15; // + contorno e sombra
+  } catch {
+    return text.length * 0.4;
+  }
+}
+
 /** SVG -> PNG (Blob), na escala pedida e com fundo. */
 async function rasterize(markup, width, height, scale, background, asDataUrl) {
   const src = asDataUrl
@@ -123,8 +136,9 @@ async function rasterize(markup, width, height, scale, background, asDataUrl) {
  * @param {string} background  cor do fundo (a "água" em volta do mapa)
  * @param {number[]} [content]  conteúdo do nível [x, y, w, h], em
  *   coordenadas do mapa: a forma em foco e os cartões das empresas
+ * @param {string} [title]  título da imagem
  */
-export async function exportMapPng(svg, filename, background, content) {
+export async function exportMapPng(svg, filename, background, content, title = 'Brazil Silicon Roadmap') {
   const rect = svg.getBoundingClientRect();
   const width = Math.round(rect.width);
   const height = Math.round(rect.height);
@@ -161,7 +175,9 @@ export async function exportMapPng(svg, filename, background, content) {
   const margin = 0.03; // da largura do quadrado, em cada lado
   const titleSpace = 1.7 * titleRatio; // da altura do quadrado
   const side = Math.max(cw / (1 - 2 * margin), ch / (1 - 2 * margin - titleSpace));
-  const titleSize = Math.min(side * titleRatio, (side * 0.92) / 8.6);
+  // a largura do texto, em múltiplos do tamanho da fonte, limita o tamanho
+  // (nomes longos, como "Rio Grande do Norte", ficam menores)
+  const titleSize = Math.min(side * titleRatio, (side * 0.92) / await textEm(title));
   // centrado na horizontal; na vertical, a sobra vai metade para cima
   const x0 = l - (side - cw) / 2;
   const spare = side - ch - side * (2 * margin + titleSpace);
@@ -182,7 +198,7 @@ export async function exportMapPng(svg, filename, background, content) {
 
   // Título por cima do mapa, sem fundo; contorno escuro e sombra para ler
   // bem tanto sobre o fundo escuro quanto sobre a terra clara.
-  const title = document.createElementNS(SVG_NS, 'g');
+  const titleG = document.createElementNS(SVG_NS, 'g');
   for (const [dx, dy, fill, stroke] of [
     [0.04, 0.06, 'rgba(0,0,0,0.35)', 'rgba(0,0,0,0.35)'],
     [0, 0, '#ffffff', 'rgba(24,26,32,0.85)'],
@@ -192,10 +208,10 @@ export async function exportMapPng(svg, filename, background, content) {
       x: side / 2 + dx * titleSize, y: titleY + dy * titleSize, fill, stroke,
       'stroke-width': (titleSize * 0.07).toFixed(2), 'stroke-linejoin': 'round', 'paint-order': 'stroke',
       'text-anchor': 'middle', 'dominant-baseline': 'central',
-      'font-family': "'Dancing Script', 'Brush Script MT', cursive", 'font-weight': 700, 'font-size': titleSize.toFixed(2),
+      'font-family': TITLE_FONT, 'font-weight': 700, 'font-size': titleSize.toFixed(2),
     })) text.setAttribute(key, v);
-    text.textContent = TITLE;
-    title.append(text);
+    text.textContent = title;
+    titleG.append(text);
   }
 
   const root = document.createElementNS(SVG_NS, 'svg');
@@ -207,7 +223,7 @@ export async function exportMapPng(svg, filename, background, content) {
   // regras como "svg:not([data-level='country']) .pcb-country" valem também
   // para este <svg> externo: sem o nível, o floorplan sumiria
   if (svg.dataset.level) root.setAttribute('data-level', svg.dataset.level);
-  root.append(style, map, title);
+  root.append(style, map, titleG);
   const markup = new XMLSerializer().serializeToString(root);
 
   const scale = OUTPUT / side;
