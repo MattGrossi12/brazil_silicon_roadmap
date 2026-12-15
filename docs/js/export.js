@@ -2,7 +2,7 @@
 // resolução, a partir do que está na tela (nível, zoom e posição atuais).
 // O recorte aproxima o conteúdo do nível — a forma em foco e os cartões das
 // empresas — até a borda dele, sem cortar nenhuma empresa visível, e o
-// painel lateral (a região, o estado ou a cidade) entra ao lado ou abaixo. No alto, por cima do mapa e sem fundo, o título
+// painel lateral (a região, o estado ou a cidade) entra à direita. No alto, por cima do mapa e sem fundo, o título
 // "<recorte> Silicon Roadmap" (Brazil, a região ou o estado) na fonte do
 // título do site. O SVG é clonado com
 // tudo o que ele usa embutido — o CSS do site, as fontes e as imagens (logos
@@ -206,7 +206,6 @@ export async function exportMapPng(svg, filename, background, content, title = '
     b = Math.min(height, (cy + ch - vy) * k);
     if (r - l < 20 || b - t < 20) [l, t, r, b] = [0, 0, width, height];
   }
-
   // Título: na mesma proporção da imagem que na primeira versão (faixa
   // de 56 a 110 px num quadrado do tamanho da tela), vezes TITLE_SCALE.
   const side0 = Math.max(width, height + Math.min(110, Math.max(56, Math.max(width, height) * 0.06)));
@@ -214,34 +213,66 @@ export async function exportMapPng(svg, filename, background, content, title = '
 
   // Painel lateral: no tamanho da tela; a altura vai até a do conteúdo (ou
   // um pouco mais que a largura), o resto da lista fica de fora como na rolagem
-  const cw = r - l;
-  const ch = b - t;
   const pr = panel && !panel.hidden ? panel.getBoundingClientRect() : null;
   const pw = pr?.width > 0 && pr?.height > 0 ? Math.ceil(pr.width) : 0;
-  const ph = pw ? Math.ceil(Math.min(pr.height, Math.max(ch * 1.2, pw * 1.9))) : 0;
+  // sem rolagem, uma folga para a fonte, que no PNG pode sair um pouco maior
+  const panelH = pr ? pr.height + (panel.scrollHeight > panel.clientHeight + 1 ? 0 : 8) : 0;
 
   // Quadrado de lado `side` com margem, espaço para o título no alto (o
-  // título cresce com o quadrado: resolve-se side) e o conteúdo com o painel
-  // ao lado ou abaixo, o que der o quadrado menor (o conteúdo maior).
+  // título cresce com o quadrado: resolve-se side) e o painel à direita do
+  // conteúdo, alinhado pelo alto, como na tela. Tudo em pixels da tela.
   const margin = 0.03; // da largura do quadrado, em cada lado e entre os dois
   const titleSpace = 1.7 * titleRatio; // da altura do quadrado
-  const sideOf = (w, h, gx, gy) => Math.max(w / (1 - (2 + gx) * margin), h / (1 - (2 + gy) * margin - titleSpace));
-  const beside = sideOf(cw + pw, Math.max(ch, ph), pw ? 1 : 0, 0);
-  const below = sideOf(Math.max(cw, pw), ch + ph, 0, pw ? 1 : 0);
-  const stacked = pw > 0 && below < beside;
-  const side = Math.min(beside, below);
-  const gap = pw ? side * margin : 0;
-  const blockW = stacked ? Math.max(cw, pw) : cw + gap + pw;
-  const blockH = stacked ? ch + gap + ph : Math.max(ch, ph);
-  // bloco centrado na horizontal; na vertical, a sobra vai metade para cima
-  const bx = (side - blockW) / 2;
-  const by = side * (margin + titleSpace) + (side - blockH - side * (2 * margin + titleSpace)) / 2;
-  const cx0 = stacked ? bx + (blockW - cw) / 2 : bx; // canto do conteúdo
-  const cy0 = stacked ? by : by + (blockH - ch) / 2;
-  const px0 = stacked ? bx + (blockW - pw) / 2 : bx + cw + gap; // canto do painel
-  const py0 = stacked ? by + ch + gap : by + (blockH - ph) / 2;
-  const x0 = l - cx0;
-  const y0 = t - cy0;
+  // O painel cresce (escala ps) até ocupar pelo menos PANEL_SHARE da
+  // largura do quadrado: com o mapa ampliado, ele não fica miúdo.
+  const PANEL_SHARE = 0.2;
+  const frame = () => {
+    const cw = r - l;
+    const ch = b - t;
+    let side = 0;
+    let ps = 1;
+    let ph = 0;
+    for (let i = 0; i < 6; i++) {
+      ps = pw ? Math.max(1, (PANEL_SHARE * side) / pw) : 1;
+      ph = pw ? Math.ceil(Math.min(panelH, Math.max((ch * 1.2) / ps, pw * 1.9))) : 0;
+      side = Math.max((cw + pw * ps) / (1 - (pw ? 3 : 2) * margin), Math.max(ch, ph * ps) / (1 - 2 * margin - titleSpace));
+    }
+    const gap = pw ? side * margin : 0;
+    // bloco (conteúdo e painel) centrado na horizontal; na vertical, a sobra
+    // vai metade para cima
+    const bx = (side - (cw + gap + pw * ps)) / 2;
+    const by = side * (margin + titleSpace) + (side - Math.max(ch, ph * ps) - side * (2 * margin + titleSpace)) / 2;
+    // canto do quadrado na tela: o conteúdo começa em (bx, by)
+    return { side, ph, ps, bx, by, px0: bx + cw + gap, x0: l - bx, y0: t - by };
+  };
+
+  // Cartões das empresas que caem no quadrado entram inteiros no conteúdo e
+  // o quadrado é refeito: assim nenhum é cortado nem fica sob o título ou o
+  // painel, mesmo com o mapa ampliado (o quadrado mostra mapa além da tela)
+  const cards = [...svg.querySelectorAll('.graph-card')].map((card) => {
+    const c = card.getBoundingClientRect();
+    const badge = card.querySelector('.graph-badge')?.getBoundingClientRect();
+    const box = [c.left, c.top, c.right, c.bottom];
+    if (badge?.width) box.splice(0, 4, Math.min(c.left, badge.left), Math.min(c.top, badge.top), Math.max(c.right, badge.right), Math.max(c.bottom, badge.bottom));
+    return c.width && c.height ? [box[0] - rect.left, box[1] - rect.top, box[2] - rect.left, box[3] - rect.top] : null;
+  }).filter(Boolean);
+  let f = frame();
+  for (let pass = 0; pass < 12; pass++) {
+    const [sl, st] = [f.x0, f.y0];
+    const [sr, sb] = [sl + f.side, st + f.side];
+    let grew = false;
+    for (const [cl, ct, cr, cb] of cards) {
+      const inside = cr > sl && cl < sr && cb > st && ct < sb;
+      if (inside && (cl < l || ct < t || cr > r || cb > b)) {
+        [l, t, r, b] = [Math.min(l, cl), Math.min(t, ct), Math.max(r, cr), Math.max(b, cb)];
+        grew = true;
+      }
+    }
+    if (!grew) break;
+    f = frame();
+  }
+  const { side, ph, ps, by, px0, x0, y0 } = f;
+  const py0 = by;
   const titleY = by / 2; // no meio do espaço acima do bloco
   // a largura do texto, em múltiplos do tamanho da fonte, limita o tamanho
   // (nomes longos, como "Rio Grande do Norte", ficam menores)
@@ -292,7 +323,10 @@ export async function exportMapPng(svg, filename, background, content, title = '
   // vindo de data URL); se o navegador recusar, sai só o mapa
   let withPanel = null;
   if (pw) {
-    root.append(panelObject(panel, px0, py0, pw, ph));
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('transform', `translate(${px0.toFixed(2)} ${py0.toFixed(2)}) scale(${ps.toFixed(4)})`);
+    g.append(panelObject(panel, 0, 0, pw, ph));
+    root.append(g);
     withPanel = await inlineHtmlImages(new XMLSerializer().serializeToString(root));
   }
 
