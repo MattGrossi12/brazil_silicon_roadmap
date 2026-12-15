@@ -1,5 +1,7 @@
-// Exporta o mapa como PNG, exatamente como está na tela (nível, zoom e
-// posição atuais), com uma faixa no alto com o título "Brazil Silicon
+// Exporta o mapa como PNG quadrado (1:1, para redes sociais), com a vista
+// da tela (nível, zoom e posição atuais) no centro: o mapa se estende para
+// os lados ou para cima e para baixo até fechar o quadrado, sem cortar nada
+// do que está na tela. No alto, uma faixa com o título "Brazil Silicon
 // Roadmap" na fonte do título do site. O SVG é clonado com tudo o que ele usa embutido — o CSS
 // do site, a fonte Inter e as imagens (logos e textura de circuito) como
 // data URLs —, desenhado num canvas e baixado como arquivo.
@@ -159,35 +161,49 @@ export async function exportMapPng(svg, filename, background, overlays = []) {
   const height = Math.round(rect.height);
   if (!width || !height) throw new Error('mapa sem tamanho');
 
-  // o mapa, como <svg> aninhado no tamanho da tela
+  // Quadrado de lado `side`: a faixa do título e, abaixo, o mapa
+  // (side x mapH), com a vista da tela (width x height) no centro.
+  const band = Math.round(Math.min(110, Math.max(56, Math.max(width, height) * 0.06)));
+  const side = Math.max(width, height + band);
+  const mapH = side - band;
+  const offX = (side - width) / 2;
+  const offY = (mapH - height) / 2;
+
+  // o mapa, como <svg> aninhado, com o viewBox ampliado na mesma escala
   const map = svg.cloneNode(true);
   map.classList.remove('dragging');
   map.querySelector('.hover-outline')?.removeAttribute('d');
   map.setAttribute('x', 0);
   map.setAttribute('y', 0);
-  map.setAttribute('width', width);
-  map.setAttribute('height', height);
-  map.style.cssText += `;width:${width}px;height:${height}px`;
+  map.setAttribute('width', side);
+  map.setAttribute('height', mapH);
+  map.style.cssText += `;width:${side}px;height:${mapH}px`;
+  const vb = svg.viewBox.baseVal;
+  if (vb && vb.width && vb.height) {
+    // área visível na tela (preserveAspectRatio "xMidYMid meet")
+    const k = Math.min(width / vb.width, height / vb.height);
+    const vx = vb.x - (width / k - vb.width) / 2;
+    const vy = vb.y - (height / k - vb.height) / 2;
+    map.setAttribute('viewBox', [vx - offX / k, vy - offY / k, side / k, mapH / k].map((v) => v.toFixed(2)).join(' '));
+  }
   await inlineImages(map);
 
   const style = document.createElementNS(SVG_NS, 'style');
   style.textContent = `${await fontCss()}\n${siteCss()}`;
   // Faixa do título no alto, com o fundo da página; a fonte cabe na largura
   // (a Dancing Script ocupa ~8,6 vezes o tamanho da fonte nesse texto).
-  const band = Math.round(Math.min(110, Math.max(56, width * 0.06)));
-  const titleSize = Math.min(band * 0.66, (width * 0.88) / 8.6);
+  const titleSize = Math.min(band * 0.66, (side * 0.88) / 8.6);
   const pageBg = getComputedStyle(document.body).backgroundColor;
-  const total = height + band;
   const titleBand = () => {
     const g = document.createElementNS(SVG_NS, 'g');
     const bg = document.createElementNS(SVG_NS, 'rect');
-    for (const [k, v] of Object.entries({ x: 0, y: 0, width, height: band, fill: pageBg })) bg.setAttribute(k, v);
+    for (const [k, v] of Object.entries({ x: 0, y: 0, width: side, height: band, fill: pageBg })) bg.setAttribute(k, v);
     g.append(bg);
     // sombra (como o text-shadow do título no site) e o texto em branco
     for (const [dx, dy, fill] of [[2, 3, 'rgba(0,0,0,0.35)'], [0, 0, '#ffffff']]) {
       const text = document.createElementNS(SVG_NS, 'text');
       for (const [k, v] of Object.entries({
-        x: width / 2 + dx, y: band / 2 + dy, fill, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        x: side / 2 + dx, y: band / 2 + dy, fill, 'text-anchor': 'middle', 'dominant-baseline': 'central',
         'font-family': "'Dancing Script', 'Brush Script MT', cursive", 'font-weight': 700, 'font-size': titleSize.toFixed(1),
       })) text.setAttribute(k, v);
       text.textContent = TITLE;
@@ -200,9 +216,9 @@ export async function exportMapPng(svg, filename, background, overlays = []) {
     const root = document.createElementNS(SVG_NS, 'svg');
     root.setAttribute('xmlns', SVG_NS);
     root.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
-    root.setAttribute('width', width);
-    root.setAttribute('height', total);
-    root.setAttribute('viewBox', `0 0 ${width} ${total}`);
+    root.setAttribute('width', side);
+    root.setAttribute('height', side);
+    root.setAttribute('viewBox', `0 0 ${side} ${side}`);
     // regras como "svg:not([data-level='country']) .pcb-country" valem também
     // para este <svg> externo: sem o nível, o floorplan sumiria
     if (svg.dataset.level) root.setAttribute('data-level', svg.dataset.level);
@@ -211,18 +227,22 @@ export async function exportMapPng(svg, filename, background, overlays = []) {
     body.setAttribute('transform', `translate(0 ${band})`);
     body.append(map.cloneNode(true));
     root.append(style.cloneNode(true), titleBand(), body);
+    // o painel, no mesmo lugar em relação à vista da tela
+    const screen = document.createElementNS(SVG_NS, 'g');
+    screen.setAttribute('transform', `translate(${offX} ${offY})`);
+    body.append(screen);
     if (withOverlays) {
       for (const el of overlays) {
         const r = el?.getBoundingClientRect();
         const over = r && r.width && r.height && r.left < rect.right && r.right > rect.left
           && r.top < rect.bottom && r.bottom > rect.top && !el.hidden;
-        if (over) body.append(overlayObject(el, rect));
+        if (over) screen.append(overlayObject(el, rect));
       }
     }
     return new XMLSerializer().serializeToString(root);
   };
 
-  const scale = Math.min(Math.max(2, window.devicePixelRatio || 1), MAX_SIDE / Math.max(width, total));
+  const scale = Math.min(Math.max(2, window.devicePixelRatio || 1), MAX_SIDE / side);
   let png = null;
   // Com o painel (HTML em <foreignObject>, que o Chrome só aceita no canvas
   // vindo de data URL); se o navegador recusar (ex.: Safari marca o canvas
@@ -231,7 +251,7 @@ export async function exportMapPng(svg, filename, background, overlays = []) {
     if (withOverlays && !overlays.length) continue;
     try {
       const markup = await inlineOverlayImages(build(withOverlays));
-      png = await rasterize(markup, width, total, scale, background, asDataUrl);
+      png = await rasterize(markup, side, side, scale, background, asDataUrl);
       break;
     } catch (err) {
       console.warn('Exportar: nova tentativa', err);
