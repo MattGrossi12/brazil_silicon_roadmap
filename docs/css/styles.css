@@ -1191,6 +1191,13 @@ svg[data-level] .signature {
   color: #d5d9e2;
 }
 
+/* textos da seção "Sobre" em justificado (com hifenização no idioma da página) */
+.about-main p,
+.contributors p {
+  text-align: justify;
+  hyphens: auto;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
