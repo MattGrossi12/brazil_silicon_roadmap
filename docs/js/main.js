@@ -9,6 +9,7 @@ import { setupCompanyDialog, openCompany } from './company.js';
 import { parseRoute, routeFor, isRouteHash, parentRoute } from './router.js';
 import { h } from './dom.js';
 import { setLabelSources, clusterLabel } from './labels.js';
+import { exportMapPng } from './export.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -23,6 +24,7 @@ async function main() {
   initLang();
   setupLangTabs();
   setupFullscreen();
+  setupExport();
   setupNavScroll();
   $('#year').textContent = String(new Date().getFullYear());
 
@@ -223,6 +225,34 @@ function setupFullscreen() {
   document.addEventListener('webkitfullscreenchange', sync);
   btn.hidden = false;
   sync();
+}
+
+/**
+ * Botão "Exportar PNG": baixa uma imagem do mapa como está na tela (nível,
+ * zoom e posição atuais), com o nome do recorte no arquivo.
+ */
+function setupExport() {
+  const btn = $('#map-export');
+  const svg = $('#map');
+  if (!btn || !svg) return;
+  const label = btn.querySelector('[data-i18n]');
+  btn.addEventListener('click', async () => {
+    if (btn.getAttribute('aria-busy') === 'true') return;
+    btn.setAttribute('aria-busy', 'true');
+    label.textContent = t('map.export.busy');
+    const cut = [view.region && view.level === 'region' ? view.region : null, view.uf, view.unit].filter(Boolean);
+    const name = ['brazil-silicon-roadmap', ...cut].join('-');
+    try {
+      await exportMapPng(svg, `${name}.png`, getComputedStyle(svg.parentElement).backgroundColor);
+    } catch (err) {
+      console.error(err);
+      alert(t('map.export.error'));
+    } finally {
+      btn.removeAttribute('aria-busy');
+      label.textContent = t('map.export');
+    }
+  });
+  btn.hidden = false;
 }
 
 function setupLangTabs() {

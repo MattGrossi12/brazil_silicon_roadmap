@@ -467,6 +467,46 @@ svg[data-level='unit'] .region {
   cursor: pointer;
 }
 
+/* exportar PNG: no alto, centralizado, na altura do botão de tela cheia */
+.map-export-btn {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--surface-line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--on-bg);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+.map-export-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.map-export-btn[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.map-export-btn:hover,
+.map-export-btn:focus-visible,
 .map-fs-btn:hover,
 .map-fs-btn:focus-visible {
   background: var(--surface-hover);
@@ -1613,10 +1653,12 @@ svg[data-level] .signature {
   color: var(--on-bg);
 }
 
+/* justificada: cada linha ocupa a largura toda; a última fica alinhada à
+   esquerda, como num parágrafo justificado (o ::after absorve a sobra) */
 .contrib-list {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 8px;
   max-width: 860px;
   margin: 16px auto 0;
@@ -1624,8 +1666,20 @@ svg[data-level] .signature {
   list-style: none;
 }
 
+.contrib-list li {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+.contrib-list::after {
+  content: '';
+  flex: 999 1 auto;
+}
+
 .contrib-list a {
-  display: inline-block;
+  display: block;
+  flex: 1;
+  text-align: center;
   padding: 6px 12px;
   border: 1px solid var(--surface-line);
   border-radius: 999px;
