@@ -247,7 +247,7 @@ function setupExport() {
       : view.level === 'region' ? t(`region.${view.region}`) : 'Brazil';
     try {
       await exportMapPng(svg, `${name}.png`, getComputedStyle(svg.parentElement).backgroundColor,
-        map.levelTarget, `${place} Silicon Roadmap`);
+        map.levelTarget, `${place} Silicon Roadmap`, $('#panel'));
     } catch (err) {
       console.error(err);
       alert(t('map.export.error'));
