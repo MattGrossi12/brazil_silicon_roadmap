@@ -1706,14 +1706,18 @@ svg[data-level] .signature {
 }
 
 /* telas largas: "Sobre o projeto" e contribuintes lado a lado, para o
-   cabeçalho da página ficar mais baixo */
+   cabeçalho da página ficar mais baixo. A seção tem a mesma largura e as
+   mesmas margens do retângulo do mapa (.map-section), alinhada com ele; o
+   "Sobre" tem largura fixa e os contribuintes ocupam o resto. */
 @media (min-width: 1100px) {
   .about {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    grid-template-columns: minmax(0, min(540px, 40%)) minmax(0, 1fr);
     align-items: start;
     gap: 36px;
-    max-width: 1400px;
+    max-width: 1800px;
+    padding-left: clamp(10px, 2vw, 28px);
+    padding-right: clamp(10px, 2vw, 28px);
   }
 
   .about .about-main p,
