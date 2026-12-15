@@ -1,8 +1,8 @@
 // Exporta o mapa como PNG quadrado (1:1, para redes sociais), com a vista
 // da tela (nível, zoom e posição atuais) no centro: o mapa se estende para
 // os lados ou para cima e para baixo até fechar o quadrado, sem cortar nada
-// do que está na tela. No alto, uma faixa com o título "Brazil Silicon
-// Roadmap" na fonte do título do site. O SVG é clonado com tudo o que ele usa embutido — o CSS
+// do que está na tela. No alto, por cima do mapa e sem fundo, o título
+// "Brazil Silicon Roadmap" na fonte do título do site. O SVG é clonado com tudo o que ele usa embutido — o CSS
 // do site, a fonte Inter e as imagens (logos e textura de circuito) como
 // data URLs —, desenhado num canvas e baixado como arquivo.
 
@@ -161,13 +161,14 @@ export async function exportMapPng(svg, filename, background, overlays = []) {
   const height = Math.round(rect.height);
   if (!width || !height) throw new Error('mapa sem tamanho');
 
-  // Quadrado de lado `side`: a faixa do título e, abaixo, o mapa
-  // (side x mapH), com a vista da tela (width x height) no centro.
+  // Quadrado de lado `side`, todo de mapa, com a vista da tela
+  // (width x height) no centro e pelo menos `band` de mapa acima dela para
+  // o título, que fica por cima do mapa, sem fundo.
   const band = Math.round(Math.min(110, Math.max(56, Math.max(width, height) * 0.06)));
   const side = Math.max(width, height + band);
-  const mapH = side - band;
+  const mapH = side;
   const offX = (side - width) / 2;
-  const offY = (mapH - height) / 2;
+  const offY = Math.min(side - height, Math.max(band, (side - height) / 2));
 
   // o mapa, como <svg> aninhado, com o viewBox ampliado na mesma escala
   const map = svg.cloneNode(true);
@@ -190,20 +191,22 @@ export async function exportMapPng(svg, filename, background, overlays = []) {
 
   const style = document.createElementNS(SVG_NS, 'style');
   style.textContent = `${await fontCss()}\n${siteCss()}`;
-  // Faixa do título no alto, com o fundo da página; a fonte cabe na largura
-  // (a Dancing Script ocupa ~8,6 vezes o tamanho da fonte nesse texto).
+  // Título por cima do mapa, sem fundo, no meio do mapa que sobra acima da
+  // vista da tela; a fonte cabe na largura (a Dancing Script ocupa ~8,6
+  // vezes o tamanho da fonte nesse texto). Contorno escuro e sombra para
+  // ler bem tanto sobre o fundo escuro quanto sobre a terra clara.
   const titleSize = Math.min(band * 0.66, (side * 0.88) / 8.6);
-  const pageBg = getComputedStyle(document.body).backgroundColor;
+  const titleY = Math.max(offY / 2, band * 0.62);
   const titleBand = () => {
     const g = document.createElementNS(SVG_NS, 'g');
-    const bg = document.createElementNS(SVG_NS, 'rect');
-    for (const [k, v] of Object.entries({ x: 0, y: 0, width: side, height: band, fill: pageBg })) bg.setAttribute(k, v);
-    g.append(bg);
-    // sombra (como o text-shadow do título no site) e o texto em branco
-    for (const [dx, dy, fill] of [[2, 3, 'rgba(0,0,0,0.35)'], [0, 0, '#ffffff']]) {
+    for (const [dx, dy, fill, stroke] of [
+      [2, 3, 'rgba(0,0,0,0.35)', 'rgba(0,0,0,0.35)'],
+      [0, 0, '#ffffff', 'rgba(24,26,32,0.85)'],
+    ]) {
       const text = document.createElementNS(SVG_NS, 'text');
       for (const [k, v] of Object.entries({
-        x: side / 2 + dx, y: band / 2 + dy, fill, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        x: side / 2 + dx, y: titleY + dy, fill, stroke, 'stroke-width': (titleSize * 0.07).toFixed(1),
+        'stroke-linejoin': 'round', 'paint-order': 'stroke', 'text-anchor': 'middle', 'dominant-baseline': 'central',
         'font-family': "'Dancing Script', 'Brush Script MT', cursive", 'font-weight': 700, 'font-size': titleSize.toFixed(1),
       })) text.setAttribute(k, v);
       text.textContent = TITLE;
@@ -222,11 +225,10 @@ export async function exportMapPng(svg, filename, background, overlays = []) {
     // regras como "svg:not([data-level='country']) .pcb-country" valem também
     // para este <svg> externo: sem o nível, o floorplan sumiria
     if (svg.dataset.level) root.setAttribute('data-level', svg.dataset.level);
-    // o mapa e o painel ficam abaixo da faixa do título
+    // o mapa e o painel, com o título por cima
     const body = document.createElementNS(SVG_NS, 'g');
-    body.setAttribute('transform', `translate(0 ${band})`);
     body.append(map.cloneNode(true));
-    root.append(style.cloneNode(true), titleBand(), body);
+    root.append(style.cloneNode(true), body);
     // o painel, no mesmo lugar em relação à vista da tela
     const screen = document.createElementNS(SVG_NS, 'g');
     screen.setAttribute('transform', `translate(${offX} ${offY})`);
@@ -239,6 +241,7 @@ export async function exportMapPng(svg, filename, background, overlays = []) {
         if (over) screen.append(overlayObject(el, rect));
       }
     }
+    root.append(titleBand());
     return new XMLSerializer().serializeToString(root);
   };
 
