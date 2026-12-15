@@ -10,7 +10,7 @@
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Inter:wght@400;500;600;700;800&display=swap';
 const TITLE = 'Brazil Silicon Roadmap';
 const OUTPUT = 4096; // lado do PNG, em pixels (o máximo de área do canvas no Safari do iPhone)
-const TITLE_SCALE = 1.2 * 1.3; // tamanho do título em relação ao da primeira versão
+const TITLE_SCALE = 1.2 * 1.3 * 1.3; // tamanho do título em relação ao da primeira versão
 
 const cache = new Map(); // url -> data URL
 
