@@ -1640,12 +1640,14 @@ svg[data-level] .signature {
   margin-right: auto;
 }
 
-/* contribuintes do projeto (abaixo da descrição) */
+/* contribuintes do projeto: abaixo da descrição em telas estreitas, ao
+   lado dela nas largas (ver o @media depois de .contrib-aff) */
 .contributors {
   margin-top: 26px;
   padding-top: 22px;
   border-top: 1px solid var(--on-bg-line);
 }
+
 
 .contributors h3 {
   margin: 0 0 6px;
@@ -1701,6 +1703,46 @@ svg[data-level] .signature {
   margin-left: 4px;
   font-weight: 400;
   color: var(--on-bg-muted);
+}
+
+/* telas largas: "Sobre o projeto" e contribuintes lado a lado, para o
+   cabeçalho da página ficar mais baixo */
+@media (min-width: 1100px) {
+  .about {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    align-items: start;
+    gap: 36px;
+    max-width: 1400px;
+  }
+
+  .about .about-main p,
+  .about .contributors p {
+    max-width: none;
+  }
+
+  .about .contributors {
+    margin-top: 0;
+    padding: 0 0 0 36px;
+    border-top: 0;
+    border-left: 1px solid var(--on-bg-line);
+  }
+
+  .about .contributors h3 {
+    margin: 0 0 4px;
+    font-size: 1.6rem; /* mesmo tamanho do título "Sobre o projeto" */
+  }
+
+  .about .contrib-list {
+    gap: 6px;
+    max-width: none;
+    margin-top: 12px;
+  }
+
+  .about .contrib-list a {
+    padding: 4px 10px;
+    font-size: 0.82rem;
+  }
 }
 
 .footer {
