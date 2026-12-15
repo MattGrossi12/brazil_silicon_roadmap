@@ -12,6 +12,7 @@ const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Dancing+Script:wght@7
 const TITLE_FONT = "'Dancing Script', 'Brush Script MT', cursive";
 const OUTPUT = 4096; // lado do PNG, em pixels (o máximo de área do canvas no Safari do iPhone)
 const TITLE_SCALE = 1.2 * 1.3 * 1.3; // tamanho do título em relação ao da primeira versão
+const DESK_PANEL_W = 340; // largura do painel lateral no PC (.side-panel no CSS)
 
 const cache = new Map(); // url -> data URL
 
@@ -214,9 +215,22 @@ export async function exportMapPng(svg, filename, background, content, title = '
   // Painel lateral: no tamanho da tela; a altura vai até a do conteúdo (ou
   // um pouco mais que a largura), o resto da lista fica de fora como na rolagem
   const pr = panel && !panel.hidden ? panel.getBoundingClientRect() : null;
-  const pw = pr?.width > 0 && pr?.height > 0 ? Math.ceil(pr.width) : 0;
+  // No celular o painel fica abaixo do mapa, na largura da tela: no PNG ele
+  // é diagramado na largura do PC e ocupa a mesma fração do quadrado que lá
+  const docked = pr?.width > 0 && getComputedStyle(panel).position !== 'absolute';
+  let pw = pr?.width > 0 && pr?.height > 0 ? Math.ceil(pr.width) : 0;
   // sem rolagem, uma folga para a fonte, que no PNG pode sair um pouco maior
-  const panelH = pr ? pr.height + (panel.scrollHeight > panel.clientHeight + 1 ? 0 : 8) : 0;
+  let panelH = pr ? pr.height + (panel.scrollHeight > panel.clientHeight + 1 ? 0 : 8) : 0;
+  if (docked) {
+    pw = DESK_PANEL_W;
+    const probe = panel.cloneNode(true);
+    probe.removeAttribute('id');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText += `;position:absolute;left:-10000px;top:0;width:${pw}px;max-height:none;margin:0;overflow:visible;visibility:hidden`;
+    panel.parentElement.append(probe);
+    panelH = probe.getBoundingClientRect().height + 8;
+    probe.remove();
+  }
 
   // Quadrado de lado `side` com margem, espaço para o título no alto (o
   // título cresce com o quadrado: resolve-se side) e o painel à direita do
@@ -226,6 +240,7 @@ export async function exportMapPng(svg, filename, background, content, title = '
   // O painel cresce (escala ps) até ocupar pelo menos PANEL_SHARE da
   // largura do quadrado: com o mapa ampliado, ele não fica miúdo.
   const PANEL_SHARE = 0.2;
+  const DOCKED_SHARE = 0.25; // a fração que o painel ocupa no PNG do PC
   const frame = () => {
     const cw = r - l;
     const ch = b - t;
@@ -233,7 +248,7 @@ export async function exportMapPng(svg, filename, background, content, title = '
     let ps = 1;
     let ph = 0;
     for (let i = 0; i < 6; i++) {
-      ps = pw ? Math.max(1, (PANEL_SHARE * side) / pw) : 1;
+      ps = !pw ? 1 : docked ? (DOCKED_SHARE * side) / pw || 1 : Math.max(1, (PANEL_SHARE * side) / pw);
       ph = pw ? Math.ceil(Math.min(panelH, Math.max((ch * 1.2) / ps, pw * 1.9))) : 0;
       side = Math.max((cw + pw * ps) / (1 - (pw ? 3 : 2) * margin), Math.max(ch, ph * ps) / (1 - 2 * margin - titleSpace));
     }
