@@ -7,9 +7,6 @@ import { generateFloorplan, seedFrom, WIDTHS } from './floorplan.js';
 import { drawGraph } from './graph.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-// O grafo dos polos só aparece em telas largas (no celular o Brasil ficaria
-// pequeno demais); o mesmo limite está no CSS (.layer-graph).
-const GRAPH_MEDIA = window.matchMedia('(min-width: 901px)');
 
 // Tons pastel, próximos aos do roadmap.jpeg do Brazil Silicon Roadmap.
 export const REGION_COLORS = {
@@ -667,12 +664,12 @@ export class BrazilMap {
   }
 
   /**
-   * Enquadramento do nível: a forma em foco e, em telas largas, o grafo do
-   * recorte com uma pequena margem.
+   * Enquadramento do nível: a forma em foco e o grafo do recorte com uma
+   * pequena margem.
    */
   targetBox(view, stateDoc) {
     const base = this.baseBox(view, stateDoc);
-    if (!this.graphBox || !GRAPH_MEDIA.matches) return base;
+    if (!this.graphBox) return base;
     const pad = 12 * (this.graph?.scale ?? 1);
     const [hx, hy, hw, hh] = base;
     const [gx, gy, gw, gh] = this.graphBox;

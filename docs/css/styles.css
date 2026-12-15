@@ -1739,10 +1739,6 @@ svg[data-level] .signature {
 /* Responsivo                                                          */
 /* ------------------------------------------------------------------ */
 @media (max-width: 900px) {
-  .layer-graph {
-    display: none;
-  }
-
   /* no celular o botão de exportar fica só com o ícone (o nome segue no aria-label) */
   .map-export-btn .btn-label {
     display: none;
@@ -1761,6 +1757,10 @@ svg[data-level] .signature {
     width: auto;
     max-height: none;
     margin: 0 12px 12px;
+    /* abaixo do mapa o painel não rola por dentro: sem isso o dedo que
+       começa em cima dele fica preso e a página não desce */
+    overflow: visible;
+    overscroll-behavior: auto;
   }
 
   .map-card.is-fullscreen .map-stage {
