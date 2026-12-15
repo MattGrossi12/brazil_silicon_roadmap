@@ -377,12 +377,20 @@ export class BrazilMap {
       if (x1 > x0 && y1 > y0) area = [x0, y0, x1 - x0, y1 - y0];
     }
     const k = Math.max(area[2], area[3]) / 1000; // mesma escala do país na tela
-    // rótulos principais do nível: estados da região, ou capital e cidades com empresas
-    const avoid = level === 'region'
-      ? this.geo.states.filter((s) => s.region === region).map((s) => s.label)
-      : (this.unitDoc?.units ?? [])
-        .filter((u) => u.capital || this.opts.unitCount(this.unitDoc.uf, u.id) > 0)
-        .map((u) => u.label);
+    // rótulos principais do nível (estados da região; capital e cidades com
+    // empresas), com pontos ao longo da largura do texto
+    const avoid = [];
+    const label = ([x, y], text, px) => {
+      const hw = text.length * px * 0.28 * k;
+      for (const tt of [-1, -0.5, 0, 0.5, 1]) avoid.push([x + tt * hw, y]);
+    };
+    if (level === 'region') {
+      for (const s of this.geo.states) if (s.region === region) label(s.label, s.name, 13);
+    } else {
+      for (const u of this.unitDoc?.units ?? []) {
+        if (u.capital || this.opts.unitCount(this.unitDoc.uf, u.id) > 0) label(u.label, unitName(u), 11.5);
+      }
+    }
     // empresas do recorte e linhas pontilhadas e nomes do grafo
     const inCut = (c) => (deep ? c.uf === uf : this.statesById.get(c.uf)?.region === region);
     for (const c of this.companies?.list ?? []) if (c.pt && inCut(c)) avoid.push(c.pt);
@@ -1034,9 +1042,9 @@ const fmt = (v) => Math.round(v * 100) / 100;
 /**
  * Procura onde a assinatura cabe inteira dentro de `path` (região/estado),
  * numa grade sobre `area`, começando no tamanho do país (escala `k`) e
- * diminuindo até ter folga de uma altura de letra dos pontos `avoid`. Se
- * nenhum tamanho tiver essa folga, fica o maior que cabe, no ponto mais
- * livre. Devolve {cx, cy, size} ou null.
+ * diminuindo até ter folga dos pontos `avoid`, no mínimo até a metade (para
+ * continuar legível). Se nenhum tamanho tiver essa folga, fica o maior que
+ * cabe, no ponto mais livre. Devolve {cx, cy, size} ou null.
  */
 function fitSignature(sig, path, [ax, ay, aw, ah], avoid, k) {
   sig.setAttribute('dy', '0.35em'); // y no meio da altura do texto
@@ -1048,7 +1056,7 @@ function fitSignature(sig, path, [ax, ay, aw, ah], avoid, k) {
   const mid = [ax + aw / 2, ay + ah / 2];
   const N = 12;
   let first = null;
-  for (let size = SIGN_SIZE * k; size >= (SIGN_SIZE * k) / 3; size *= 0.88) {
+  for (let size = SIGN_SIZE * k; size >= (SIGN_SIZE * k) / 2; size *= 0.9) {
     const half = (len100 * size) / 200;
     let found = null;
     for (let i = 0; i < N; i++) {
@@ -1074,7 +1082,7 @@ function fitSignature(sig, path, [ax, ay, aw, ah], avoid, k) {
         if (!found || score > found.score) found = { cx, cy, size, clear, score };
       }
     }
-    if (found && found.clear >= size) return found;
+    if (found && found.clear >= 0.8 * size) return found;
     first ??= found;
   }
   return first;
