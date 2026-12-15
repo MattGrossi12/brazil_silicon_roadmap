@@ -256,6 +256,7 @@ select {
 
 .map-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-height: 52px;
@@ -340,10 +341,6 @@ svg:not([data-level='country']) .globe-circuit {
 #map.dragging,
 #map.dragging * {
   cursor: grabbing !important;
-}
-
-.map-fit {
-  margin-left: auto;
 }
 
 #map path {
@@ -440,57 +437,26 @@ svg[data-level='unit'] .region {
   filter: brightness(1.12) saturate(1.2);
 }
 
-/* tela cheia do mapa: botão no canto superior direito (o painel começa
-   logo abaixo dele) e título no alto */
-.map-fs-btn {
-  position: absolute;
-  z-index: 5;
-  top: 12px;
-  right: 12px;
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  padding: 0;
-  border: 1px solid var(--surface-line);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--on-bg);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  cursor: pointer;
-}
-
-/* exportar PNG: no alto, centralizado, na altura do botão de tela cheia */
-.map-export-btn {
-  position: absolute;
-  z-index: 5;
-  top: 12px;
-  left: 50%;
-  display: inline-flex;
+/* Centralizar, exportar PNG e tela cheia: à direita da barra do mapa (em
+   tela cheia, o título "Brazil Silicon Roadmap" aparece no alto) */
+.map-actions {
+  display: flex;
   align-items: center;
   gap: 8px;
-  height: 42px;
-  padding: 0 14px;
-  border: 1px solid var(--surface-line);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--on-bg);
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  transform: translateX(-50%);
-  cursor: pointer;
+  margin-left: auto;
 }
 
-.map-export-btn svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.map-actions .btn {
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.map-fs-btn.btn {
+  justify-content: center;
+  width: 34px;
+  padding: 0;
 }
 
 .map-export-btn[aria-busy='true'] {
@@ -498,16 +464,11 @@ svg[data-level='unit'] .region {
   opacity: 0.75;
 }
 
-.map-export-btn:hover,
-.map-export-btn:focus-visible,
-.map-fs-btn:hover,
-.map-fs-btn:focus-visible {
-  background: var(--surface-hover);
-}
-
+.map-export-btn svg,
 .map-fs-btn svg {
-  width: 22px;
-  height: 22px;
+  flex: none;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2.2;
@@ -998,10 +959,10 @@ svg[data-level] .signature {
 .side-panel {
   position: absolute;
   z-index: 4;
-  top: 66px; /* abaixo do botão de tela cheia (12 + 42 + 12) */
+  top: 12px;
   right: 12px;
   width: 340px;
-  max-height: calc(100% - 78px);
+  max-height: calc(100% - 24px);
   overflow: auto;
   overscroll-behavior: contain;
   padding: 18px;
@@ -1780,6 +1741,17 @@ svg[data-level] .signature {
 @media (max-width: 900px) {
   .layer-graph {
     display: none;
+  }
+
+  /* no celular o botão de exportar fica só com o ícone (o nome segue no aria-label) */
+  .map-export-btn .btn-label {
+    display: none;
+  }
+
+  .map-export-btn.btn {
+    justify-content: center;
+    width: 34px;
+    padding: 0;
   }
 
   .side-panel {

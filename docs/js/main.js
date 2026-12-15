@@ -235,7 +235,7 @@ function setupExport() {
   const btn = $('#map-export');
   const svg = $('#map');
   if (!btn || !svg) return;
-  const label = btn.querySelector('[data-i18n]');
+  const label = btn.querySelector('.btn-label');
   btn.addEventListener('click', async () => {
     if (btn.getAttribute('aria-busy') === 'true') return;
     btn.setAttribute('aria-busy', 'true');
@@ -243,7 +243,8 @@ function setupExport() {
     const cut = [view.region && view.level === 'region' ? view.region : null, view.uf, view.unit].filter(Boolean);
     const name = ['brazil-silicon-roadmap', ...cut].join('-');
     try {
-      await exportMapPng(svg, `${name}.png`, getComputedStyle(svg.parentElement).backgroundColor);
+      // o painel lateral entra na imagem quando está por cima do mapa
+      await exportMapPng(svg, `${name}.png`, getComputedStyle(svg.parentElement).backgroundColor, [$('#panel')]);
     } catch (err) {
       console.error(err);
       alert(t('map.export.error'));

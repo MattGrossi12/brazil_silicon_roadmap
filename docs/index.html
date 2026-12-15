@@ -116,9 +116,21 @@
             <nav data-i18n-attr="aria-label:crumb.aria" aria-label="Navegação do mapa">
               <ol id="breadcrumb" class="breadcrumb"></ol>
             </nav>
-            <button id="map-fit" type="button" class="btn btn-ghost map-fit" hidden>
-              <span aria-hidden="true">⤢</span> <span data-i18n="map.fit">Centralizar</span>
-            </button>
+            <div class="map-actions">
+              <button id="map-fit" type="button" class="btn btn-ghost map-fit" hidden>
+                <span aria-hidden="true">⤢</span> <span data-i18n="map.fit">Centralizar</span>
+              </button>
+              <button id="map-export" type="button" class="btn btn-ghost map-export-btn"
+                      data-i18n-attr="title:map.export.title;aria-label:map.export" aria-label="Exportar PNG" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+                <span class="btn-label" data-i18n="map.export">Exportar PNG</span>
+              </button>
+              <button id="map-fullscreen" type="button" class="btn btn-ghost map-fs-btn" aria-pressed="false"
+                      data-i18n-attr="aria-label:map.fullscreen;title:map.fullscreen" aria-label="Tela cheia" hidden>
+                <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+                <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
+              </button>
+            </div>
           </div>
           <div class="map-stage">
             <svg id="map" role="group" preserveAspectRatio="xMidYMid meet"></svg>
@@ -126,15 +138,6 @@
             <div id="map-soon" class="map-soon" role="status" hidden></div>
             <p id="map-status" class="map-status" data-i18n="map.loading">Carregando mapa…</p>
             <aside id="panel" class="side-panel" aria-live="polite"></aside>
-            <button id="map-export" type="button" class="map-export-btn" data-i18n-attr="title:map.export.title" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
-              <span data-i18n="map.export">Exportar PNG</span>
-            </button>
-            <button id="map-fullscreen" type="button" class="map-fs-btn" aria-pressed="false"
-                    data-i18n-attr="aria-label:map.fullscreen;title:map.fullscreen" aria-label="Tela cheia" hidden>
-              <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
-              <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
-            </button>
           </div>
           <p id="map-hint" class="map-hint" aria-live="polite"></p>
         </div>
